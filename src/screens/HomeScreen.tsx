@@ -1,113 +1,150 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { List, Search, Sun } from 'lucide-react-native';
+import { ChevronRight, List, Search, Sun } from 'lucide-react-native';
 import { useTasks } from '../context/TaskContext';
-import { Button, styles } from '../components/ui';
+import { Button, styles, theme } from '../components/ui';
 import { FolderFormModal } from '../components/FolderFormModal';
 export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
   const { folders } = useTasks();
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState('');
+  const query = search.trim().toLocaleLowerCase();
   const sorted = [...folders].sort(
     (a, b) =>
       Number(b.isDefaultMyDay) - Number(a.isDefaultMyDay) ||
       b.priority - a.priority,
+  );
+  const visible = sorted.filter(
+    f =>
+      !query ||
+      f.name.toLocaleLowerCase().includes(query) ||
+      f.tasks.some(t => t.text.toLocaleLowerCase().includes(query)),
+  );
+  const remaining = folders.reduce(
+    (sum, f) => sum + f.tasks.filter(t => !t.isDone).length,
+    0,
   );
   return (
     <View style={styles.screen}>
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
-        <View style={[styles.row, { marginVertical: 20 }]}>
-          <View
-            style={{
-              backgroundColor: '#715921',
-              padding: 14,
-              borderRadius: 28,
-            }}
-          >
-            <Text style={styles.text}>UN</Text>
-          </View>
-          <Text style={styles.title}>Uyen Nguyen</Text>
+        <View>
+          <Text accessibilityRole="header" style={styles.title}>
+            Một ngày thật gọn.
+          </Text>
+          <Text style={[styles.muted, { marginTop: 6 }]}>
+            {remaining
+              ? `${remaining} công việc đang chờ bạn.`
+              : 'Chọn điều quan trọng và bắt đầu từ đó.'}
+          </Text>
         </View>
-        <View style={styles.row}>
-          <Search size={20} color="#99A7B5" />
+        <View
+          style={[
+            styles.row,
+            { backgroundColor: '#1C2631', borderRadius: 14, paddingLeft: 14 },
+          ]}
+        >
+          <Search size={20} color={theme.muted} />
           <TextInput
             accessibilityLabel="Tìm công việc hoặc thư mục"
             placeholder="Tìm công việc hoặc thư mục"
-            placeholderTextColor="#99A7B5"
+            placeholderTextColor={theme.muted}
             value={search}
             onChangeText={setSearch}
-            style={[styles.input, { flex: 1 }]}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            style={[
+              styles.input,
+              {
+                flex: 1,
+                marginVertical: 0,
+                borderWidth: 0,
+                backgroundColor: 'transparent',
+              },
+            ]}
           />
         </View>
-        <Text style={styles.muted}>DANH SÁCH CỦA BẠN</Text>
-        {sorted
-          .filter(
-            f =>
-              !search ||
-              f.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) ||
-              f.tasks.some(t =>
-                t.text.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
-              ),
-          )
-          .map(f => (
-            <Pressable
-              key={f.id}
-              accessibilityRole="button"
-              onPress={() => onSelect(f.id)}
-              style={[
-                styles.row,
-                {
-                  paddingVertical: 18,
-                  borderBottomColor: '#202832',
-                  borderBottomWidth: 1,
-                },
-              ]}
-            >
-              {f.isDefaultMyDay ? (
-                <Sun color="#A3D9E1" size={28} />
-              ) : (
-                <List color={f.color} size={28} />
-              )}
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.text, { fontSize: 21 }]}>
-                  {f.isDefaultMyDay ? 'Ngày của tôi (My Day)' : f.name}
-                </Text>
-                <Text style={[styles.muted, { marginTop: 6 }]}>
-                  {f.tasks.filter(t => t.isDone).length}/{f.tasks.length} hoàn
-                  thành{f.autoResetDaily ? ' · Làm mới mỗi ngày' : ''}
-                </Text>
-              </View>
-              <Text style={styles.muted}>
-                {f.tasks.filter(t => !t.isDone).length}
-              </Text>
-            </Pressable>
-          ))}
-        {search
-          ? sorted.flatMap(f =>
-              f.tasks
-                .filter(t =>
-                  t.text
-                    .toLocaleLowerCase()
-                    .includes(search.toLocaleLowerCase()),
-                )
-                .map(t => (
-                  <Pressable
-                    key={`${f.id}-${t.id}`}
-                    style={styles.card}
-                    onPress={() => onSelect(f.id)}
-                  >
-                    <Text style={styles.text}>{t.text}</Text>
-                    <Text style={styles.muted}>{f.name}</Text>
-                  </Pressable>
-                )),
-            )
-          : null}
+        <Text style={styles.section}>DANH SÁCH CỦA BẠN · {folders.length}</Text>
+        <View>
+          {visible.map(f => {
+            const done = f.tasks.filter(t => t.isDone).length;
+            return (
+              <Pressable
+                key={f.id}
+                accessibilityRole="button"
+                onPress={() => onSelect(f.id)}
+                style={({ pressed }) => [
+                  styles.card,
+                  styles.row,
+                  { gap: 14, paddingVertical: 20 },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 16,
+                    backgroundColor: '#253442',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {f.isDefaultMyDay ? (
+                    <Sun color={theme.accent} size={24} />
+                  ) : (
+                    <List color={f.color} size={24} />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.text, { fontWeight: '600' }]}>
+                    {f.isDefaultMyDay ? 'Ngày của tôi (My Day)' : f.name}
+                  </Text>
+                  <Text style={[styles.muted, { marginTop: 4 }]}>
+                    {done}/{f.tasks.length} hoàn thành
+                    {f.autoResetDaily ? ' · Hằng ngày' : ''}
+                  </Text>
+                </View>
+                <ChevronRight size={20} color={theme.muted} />
+              </Pressable>
+            );
+          })}
+        </View>
+        {!visible.length && (
+          <View style={styles.card}>
+            <Text style={styles.text}>Không tìm thấy kết quả</Text>
+            <Text style={styles.muted}>Thử tên thư mục hoặc từ khóa khác.</Text>
+          </View>
+        )}
+        {!!query &&
+          sorted.flatMap(f =>
+            f.tasks
+              .filter(t => t.text.toLocaleLowerCase().includes(query))
+              .map(t => (
+                <Pressable
+                  accessibilityRole="button"
+                  key={`${f.id}-${t.id}`}
+                  style={({ pressed }) => [
+                    styles.card,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => onSelect(f.id)}
+                >
+                  <Text style={styles.text}>{t.text}</Text>
+                  <Text style={styles.muted}>{f.name}</Text>
+                </Pressable>
+              )),
+          )}
       </ScrollView>
-      <View style={{ padding: 22 }}>
-        <Button label="＋ Tạo thư mục mới" onPress={() => setCreating(true)} />
+      <View style={styles.dock}>
+        <Button
+          variant="primary"
+          label="＋ Tạo thư mục mới"
+          onPress={() => setCreating(true)}
+        />
       </View>
       {creating && <FolderFormModal onClose={() => setCreating(false)} />}
     </View>

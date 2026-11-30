@@ -20,7 +20,14 @@ import {
 import { useTasks } from '../context/TaskContext';
 import { TaskItem } from '../types/task';
 import { sortedTasks } from '../services/storageService';
-import { Button, Sheet, styles } from '../components/ui';
+import {
+  Button,
+  FieldError,
+  IconButton,
+  Sheet,
+  styles,
+  theme,
+} from '../components/ui';
 import { AddFromOtherModal } from '../components/AddFromOtherModal';
 import { FolderFormModal } from '../components/FolderFormModal';
 export function FolderDetailScreen({
@@ -58,15 +65,13 @@ export function FolderDetailScreen({
     ]);
   const renderTask = (t: TaskItem) => {
     const source = folders.find(f => f.id === t.sourceFolderId);
-    const backgroundColor = folder.isDefaultMyDay
-      ? source?.color ?? '#FFFFFF'
-      : folder.color;
-    const index = active.findIndex(x => x.id === t.id);
     return (
       <View
         key={t.id}
         style={{
-          backgroundColor,
+          backgroundColor: theme.card,
+          borderLeftWidth: 3,
+          borderLeftColor: source?.color ?? folder.color,
           borderRadius: 15,
           padding: 16,
           marginBottom: 8,
@@ -78,19 +83,25 @@ export function FolderDetailScreen({
             accessibilityLabel={`Hoàn thành: ${t.text}`}
             accessibilityState={{ checked: t.isDone }}
             onPress={() => toggle(id, t.id)}
-            hitSlop={8}
-            style={{
-              width: 29,
-              height: 29,
-              borderRadius: 15,
-              borderWidth: 2,
-              borderColor: '#657B84',
-              backgroundColor: t.isDone ? '#657B84' : 'transparent',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.pressed,
+            ]}
           >
-            {t.isDone && <Check color="#FFFFFF" size={20} />}
+            <View
+              style={{
+                width: 24,
+                height: 24,
+                borderRadius: 12,
+                borderWidth: 2,
+                borderColor: theme.accent,
+                backgroundColor: t.isDone ? theme.accent : 'transparent',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {t.isDone && <Check color={theme.accentInk} size={16} />}
+            </View>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -99,7 +110,10 @@ export function FolderDetailScreen({
               setEditingTask(t);
               setDraft(t.text);
             }}
-            style={{ flex: 1 }}
+            style={({ pressed }) => [
+              { flex: 1, minHeight: 48, justifyContent: 'center' },
+              pressed && styles.pressed,
+            ]}
           >
             <View style={styles.row}>
               {source && (
@@ -116,8 +130,9 @@ export function FolderDetailScreen({
               )}
               <Text
                 style={{
-                  color: t.isDone ? '#69767C' : '#1B3039',
-                  fontSize: 18,
+                  color: t.isDone ? theme.muted : theme.text,
+                  fontSize: 16,
+                  lineHeight: 24,
                   flex: 1,
                   textDecorationLine: t.isDone ? 'line-through' : 'none',
                 }}
@@ -125,63 +140,26 @@ export function FolderDetailScreen({
                 {t.text}
               </Text>
             </View>
-            <Text style={{ color: '#64757D', marginTop: 5, fontSize: 13 }}>
+            <Text style={{ color: theme.muted, marginTop: 5, fontSize: 14 }}>
               {source?.name ?? (folder.isDefaultMyDay ? 'My Day' : folder.name)}
             </Text>
-          </Pressable>
-        </View>
-        <View
-          style={[styles.row, { justifyContent: 'flex-end', marginTop: 10 }]}
-        >
-          {!t.isDone && (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Đưa lên: ${t.text}`}
-                disabled={index === 0}
-                onPress={() => move(id, t.id, -1)}
-                hitSlop={5}
-                style={{ padding: 6, opacity: index === 0 ? 0.25 : 1 }}
-              >
-                <ArrowUp size={18} color="#526973" />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Đưa xuống: ${t.text}`}
-                disabled={index === active.length - 1}
-                onPress={() => move(id, t.id, 1)}
-                hitSlop={5}
-                style={{
-                  padding: 6,
-                  opacity: index === active.length - 1 ? 0.25 : 1,
-                }}
-              >
-                <ArrowDown size={18} color="#526973" />
-              </Pressable>
-            </>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Xóa: ${t.text}`}
-            onPress={() =>
-              confirm('Xóa công việc này?', () => deleteTask(id, t.id))
-            }
-            style={{ padding: 6 }}
-          >
-            <Trash2 size={17} color="#526973" />
           </Pressable>
         </View>
       </View>
     );
   };
   return (
-    <View style={[styles.screen, { backgroundColor: '#285B63' }]}>
+    <View style={styles.screen}>
       <View style={[styles.row, { padding: 20 }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Về danh sách"
           onPress={onBack}
-          style={styles.row}
+          style={({ pressed }) => [
+            styles.row,
+            { minHeight: 48, paddingRight: 8 },
+            pressed && styles.pressed,
+          ]}
         >
           <ChevronLeft size={26} color="#FFFFFF" />
           <Text style={styles.text}>Danh sách</Text>
@@ -192,32 +170,30 @@ export function FolderDetailScreen({
           accessibilityRole="button"
           accessibilityLabel="Thao tác thư mục"
           onPress={() => setMenu(true)}
-          hitSlop={12}
+          style={({ pressed }) => [
+            styles.iconButton,
+            pressed && styles.pressed,
+          ]}
         >
           <MoreHorizontal size={28} color="#FFFFFF" />
         </Pressable>
       </View>
       <ScrollView
+        keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.content, { paddingTop: 4 }]}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={[styles.title, { fontSize: 38 }]}>{folder.name}</Text>
-        <Text style={{ color: '#D8ECEE', fontSize: 17 }}>
+        <Text style={[styles.title, { fontSize: 32 }]}>{folder.name}</Text>
+        <Text style={{ color: theme.muted, fontSize: 14 }}>
           {new Date().toLocaleDateString('vi-VN', {
             weekday: 'long',
             day: 'numeric',
             month: 'long',
           })}
         </Text>
-        <Text style={{ color: '#C7E1E2' }}>
+        <Text style={{ color: theme.muted, fontSize: 14 }}>
           {done.length}/{tasks.length} hoàn thành
         </Text>
-        {folder.isDefaultMyDay && (
-          <Button
-            label="＋ Thêm từ thư mục khác"
-            onPress={() => setImporting(true)}
-          />
-        )}
         <View style={{ marginTop: 8 }}>
           {!tasks.length && (
             <View style={[styles.card, { paddingVertical: 38 }]}>
@@ -235,7 +211,11 @@ export function FolderDetailScreen({
               accessibilityRole="button"
               accessibilityState={{ expanded: showDone }}
               onPress={() => setShowDone(!showDone)}
-              style={[styles.row, { paddingVertical: 12 }]}
+              style={({ pressed }) => [
+                styles.row,
+                { minHeight: 48, paddingVertical: 12 },
+                pressed && styles.pressed,
+              ]}
             >
               <ChevronDown size={20} color="#FFFFFF" />
               <Text style={styles.text}>Đã hoàn thành · {done.length}</Text>
@@ -244,30 +224,39 @@ export function FolderDetailScreen({
           </>
         )}
       </ScrollView>
-      <View style={[styles.row, { padding: 16, backgroundColor: '#183D44' }]}>
-        <TextInput
-          accessibilityLabel="Công việc mới"
-          placeholder="Thêm công việc…"
-          placeholderTextColor="#A6BCC2"
-          value={text}
-          onChangeText={setText}
-          style={[styles.input, { flex: 1, marginVertical: 0 }]}
-          onSubmitEditing={() => {
-            if (text.trim()) {
+      <View style={styles.dock}>
+        {folder.isDefaultMyDay && (
+          <Button
+            label="＋ Thêm từ thư mục khác"
+            onPress={() => setImporting(true)}
+          />
+        )}
+        <View style={styles.row}>
+          <TextInput
+            accessibilityLabel="Công việc mới"
+            placeholder="Thêm công việc…"
+            placeholderTextColor="#A6BCC2"
+            value={text}
+            onChangeText={setText}
+            style={[styles.input, { flex: 1, marginVertical: 0 }]}
+            onSubmitEditing={() => {
+              if (text.trim()) {
+                addTask(id, text);
+                setText('');
+              }
+            }}
+            returnKeyType="done"
+          />
+          <Button
+            variant="primary"
+            label="Thêm"
+            disabled={!text.trim()}
+            onPress={() => {
               addTask(id, text);
               setText('');
-            }
-          }}
-          returnKeyType="done"
-        />
-        <Button
-          label="Thêm"
-          disabled={!text.trim()}
-          onPress={() => {
-            addTask(id, text);
-            setText('');
-          }}
-        />
+            }}
+          />
+        </View>
       </View>
       {importing && <AddFromOtherModal onClose={() => setImporting(false)} />}
       {editingFolder && (
@@ -277,7 +266,21 @@ export function FolderDetailScreen({
         />
       )}
       {editingTask && (
-        <Sheet title="Sửa công việc" onClose={() => setEditingTask(null)}>
+        <Sheet
+          title="Sửa công việc"
+          onClose={() => setEditingTask(null)}
+          footer={
+            <Button
+              variant="primary"
+              label="Lưu thay đổi"
+              disabled={!draft.trim()}
+              onPress={() => {
+                editTask(id, editingTask.id, draft);
+                setEditingTask(null);
+              }}
+            />
+          }
+        >
           <TextInput
             accessibilityLabel="Nội dung công việc"
             multiline
@@ -286,14 +289,40 @@ export function FolderDetailScreen({
             onChangeText={setDraft}
             style={styles.input}
           />
-          <Button
-            label="Lưu thay đổi"
-            disabled={!draft.trim()}
-            onPress={() => {
-              editTask(id, editingTask.id, draft);
-              setEditingTask(null);
-            }}
+          <FieldError
+            message={!draft.trim() ? 'Nhập nội dung công việc để lưu.' : ''}
           />
+          <View style={[styles.row, { marginTop: 16, flexWrap: 'wrap' }]}>
+            {!editingTask.isDone && (
+              <>
+                <IconButton
+                  label="Đưa lên"
+                  disabled={active[0]?.id === editingTask.id}
+                  onPress={() => move(id, editingTask.id, -1)}
+                >
+                  <ArrowUp color={theme.accent} size={20} />
+                </IconButton>
+                <IconButton
+                  label="Đưa xuống"
+                  disabled={active[active.length - 1]?.id === editingTask.id}
+                  onPress={() => move(id, editingTask.id, 1)}
+                >
+                  <ArrowDown color={theme.accent} size={20} />
+                </IconButton>
+              </>
+            )}
+            <IconButton
+              label="Xóa công việc"
+              onPress={() =>
+                confirm('Xóa công việc này?', () => {
+                  deleteTask(id, editingTask.id);
+                  setEditingTask(null);
+                })
+              }
+            >
+              <Trash2 color={theme.danger} size={20} />
+            </IconButton>
+          </View>
         </Sheet>
       )}
       {menu && (
@@ -314,6 +343,7 @@ export function FolderDetailScreen({
               }}
             />
             <Button
+              variant="danger"
               label="Xóa các mục đã xong"
               disabled={!done.length}
               onPress={() => {
@@ -331,6 +361,7 @@ export function FolderDetailScreen({
                   }}
                 />
                 <Button
+                  variant="danger"
                   label="Xóa thư mục"
                   onPress={() => {
                     setMenu(false);

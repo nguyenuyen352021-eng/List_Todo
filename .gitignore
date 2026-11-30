@@ -83,3 +83,4 @@ __tests__/App.test.tsx
 ios/Podfile
 ios/Podfile.lock
 ios/List_ToDo.xcodeproj/project.pbxproj
+ios

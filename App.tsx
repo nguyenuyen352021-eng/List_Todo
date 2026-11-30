@@ -4,15 +4,17 @@ import {
   BackHandler,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   StatusBar,
   Text,
   View,
 } from 'react-native';
+import { List, Sun } from 'lucide-react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { TaskProvider, useTasks } from './src/context/TaskContext';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { FolderDetailScreen } from './src/screens/FolderDetailScreen';
-import { Button, styles } from './src/components/ui';
+import { Button, styles, theme } from './src/components/ui';
 function Planner() {
   const { ready, error, retry } = useTasks();
   const [selected, setSelected] = useState<string | null>(null);
@@ -57,6 +59,49 @@ function Planner() {
           />
         ) : (
           <HomeScreen onSelect={setSelected} />
+        )}
+        {ready && (
+          <View accessibilityRole="tablist" style={[styles.dock, styles.row]}>
+            {[
+              { label: 'Danh sách', value: null, Icon: List },
+              { label: 'Ngày của tôi', value: 'my-day', Icon: Sun },
+            ].map(tab => {
+              const active = tab.value === selected;
+              return (
+                <Pressable
+                  key={tab.label}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setSelected(tab.value)}
+                  style={({ pressed }) => [
+                    {
+                      flex: 1,
+                      minHeight: 56,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 4,
+                      borderRadius: 14,
+                      backgroundColor: active ? '#253442' : 'transparent',
+                    },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <tab.Icon
+                    size={20}
+                    color={active ? theme.accent : theme.muted}
+                  />
+                  <Text
+                    style={[
+                      styles.muted,
+                      active && { color: theme.accent, fontWeight: '700' },
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
