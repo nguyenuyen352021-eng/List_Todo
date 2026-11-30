@@ -76,3 +76,10 @@ yarn-error.log
 __tests__/TaskContext.test.tsx
 __tests__/App.test.tsx
 __tests__/App.test.tsx
+__tests__/App.test.tsx
+__tests__/storageService.test.ts
+package-lock.json
+__tests__/App.test.tsx
+ios/Podfile
+ios/Podfile.lock
+ios/List_ToDo.xcodeproj/project.pbxproj
