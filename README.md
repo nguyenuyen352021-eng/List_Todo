@@ -95,3 +95,24 @@ To learn more about React Native, take a look at the following resources:
 - [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
 - [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
 - [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+
+## Task & Daily Planner
+
+The app provides a Vietnamese offline planner with a protected My Day list,
+custom folders, pastel source colors, priorities, daily routines, task editing,
+completion, manual up/down ordering, folder actions, and search. Tap a task's
+text to edit it; use the folder's `…` menu for bulk actions and folder settings.
+My Day's import sheet adds individual tasks or a whole folder without duplicates.
+Imported tasks are independent copies with a stable reference to their source task.
+
+AsyncStorage persists folders under `@task_app_data` and the local date tracker
+under `@task_app_date_tracker`. My Day and enabled routine folders are unchecked
+on the next local date at launch, foreground, or while the app remains open.
+Deleting a source folder leaves imported copies in My Day with a white card.
+A fresh install starts with an empty My Day; sample tasks from reference images
+are not inserted into personal data.
+
+After installing npm dependencies, run `cd ios && bundle exec pod install` to
+link AsyncStorage and SVG. Start with `npm start`, then `npm run ios` or
+`npm run android`. Validate with `npx tsc --noEmit`, `npm run lint`, and
+`npm test -- --runInBand`.
