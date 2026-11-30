@@ -60,7 +60,7 @@ function Planner() {
         ) : (
           <HomeScreen onSelect={setSelected} />
         )}
-        {ready && (
+        {ready && (!selected || selected === 'my-day') && (
           <View accessibilityRole="tablist" style={[styles.dock, styles.row]}>
             {[
               { label: 'Ngày của tôi', value: 'my-day', Icon: Sun },

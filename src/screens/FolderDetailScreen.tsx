@@ -22,11 +22,13 @@ import {
 } from 'lucide-react-native';
 import { useTasks } from '../context/TaskContext';
 import { TaskItem } from '../types/task';
-import { sortedTasks } from '../services/storageService';
+import { myDayTaskPriority, sortedTasks } from '../services/storageService';
 import { Button, IconButton, Sheet, styles, theme } from '../components/ui';
 import { AddFromOtherModal } from '../components/AddFromOtherModal';
 import { formatDueDay } from '../services/dueDay';
 import { TaskFormModal } from '../components/TaskFormModal';
+import { BulkDueDayModal } from '../components/BulkDueDayModal';
+import { MoveTaskModal } from '../components/MoveTaskModal';
 import { FolderFormModal } from '../components/FolderFormModal';
 export function FolderDetailScreen({
   id,
@@ -44,17 +46,48 @@ export function FolderDetailScreen({
     move,
     bulk,
     deleteFolder,
+    updateSelectedTasks,
   } = useTasks();
   const folder = folders.find(f => f.id === id)!;
   const [creatingTask, setCreatingTask] = useState(false);
   const [importing, setImporting] = useState(false);
   const [menu, setMenu] = useState(false);
   const [editingFolder, setEditingFolder] = useState(false);
+  const [movingTask, setMovingTask] = useState<TaskItem | null>(null);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkDialog, setBulkDialog] = useState<'move' | 'dueDay' | null>(null);
+  const finishSelection = () => {
+    setSelecting(false);
+    setSelected([]);
+    setBulkDialog(null);
+  };
+  const toggleSelection = (taskId: string) =>
+    setSelected(ids =>
+      ids.includes(taskId) ? ids.filter(x => x !== taskId) : [...ids, taskId],
+    );
+  const applyCompletion = (isDone: boolean) => {
+    updateSelectedTasks(id, selected, { type: 'completion', isDone });
+    finishSelection();
+  };
   const [showDone, setShowDone] = useState(true);
-  const tasks = sortedTasks(folder.tasks);
+  const tasks = sortedTasks(
+    folder.tasks,
+    folder.isDefaultMyDay ? folders : undefined,
+  );
   const active = tasks.filter(t => !t.isDone);
   const done = tasks.filter(t => t.isDone);
+  const canMove = (task: TaskItem, direction: number) => {
+    const neighbor =
+      active[active.findIndex(t => t.id === task.id) + direction];
+    return (
+      !!neighbor &&
+      (!folder.isDefaultMyDay ||
+        myDayTaskPriority(task, folders) ===
+          myDayTaskPriority(neighbor, folders))
+    );
+  };
   const confirm = (title: string, action: () => void) =>
     Alert.alert(title, 'Thao tác này không thể hoàn tác.', [
       { text: 'Hủy', style: 'cancel' },
@@ -66,7 +99,8 @@ export function FolderDetailScreen({
       <View
         key={t.id}
         style={{
-          backgroundColor: theme.card,
+          backgroundColor:
+            selecting && selected.includes(t.id) ? theme.selected : theme.card,
           borderLeftWidth: 3,
           borderLeftColor: source?.color ?? folder.color,
           borderRadius: 15,
@@ -77,9 +111,15 @@ export function FolderDetailScreen({
         <View style={styles.row}>
           <Pressable
             accessibilityRole="checkbox"
-            accessibilityLabel={`Hoàn thành: ${t.text}`}
-            accessibilityState={{ checked: t.isDone }}
-            onPress={() => toggle(id, t.id)}
+            accessibilityLabel={`${selecting ? 'Chọn' : 'Hoàn thành'}: ${
+              t.text
+            }`}
+            accessibilityState={{
+              checked: selecting ? selected.includes(t.id) : t.isDone,
+            }}
+            onPress={() =>
+              selecting ? toggleSelection(t.id) : toggle(id, t.id)
+            }
             style={({ pressed }) => [
               styles.iconButton,
               pressed && styles.pressed,
@@ -89,22 +129,34 @@ export function FolderDetailScreen({
               style={{
                 width: 24,
                 height: 24,
-                borderRadius: 12,
+                borderRadius: selecting ? 6 : 12,
                 borderWidth: 2,
                 borderColor: theme.accent,
-                backgroundColor: t.isDone ? theme.accent : 'transparent',
+                backgroundColor: (
+                  selecting ? selected.includes(t.id) : t.isDone
+                )
+                  ? theme.accent
+                  : 'transparent',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              {t.isDone && <Check color={theme.accentInk} size={16} />}
+              {(selecting ? selected.includes(t.id) : t.isDone) && (
+                <Check color={theme.accentInk} size={16} />
+              )}
             </View>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Sửa: ${t.text}`}
+            accessibilityLabel={`${selecting ? 'Chọn công việc' : 'Sửa'}: ${
+              t.text
+            }`}
             onPress={() => {
-              setEditingTask(t);
+              if (selecting) {
+                toggleSelection(t.id);
+              } else {
+                setEditingTask(t);
+              }
             }}
             style={({ pressed }) => [
               { flex: 1, minHeight: 48, justifyContent: 'center' },
@@ -173,47 +225,97 @@ export function FolderDetailScreen({
             folder.isDefaultMyDay ? screenStyles.wallpaperHeader : undefined
           }
         >
-          <View style={styles.row}>
+          <View style={screenStyles.navigationHeader}>
             {!folder.isDefaultMyDay && (
-              <IconButton label="Về danh sách" onPress={onBack}>
-                <ChevronLeft size={24} color={theme.text} />
-              </IconButton>
+              <View style={screenStyles.navigationSide}>
+                <IconButton label="Về danh sách" onPress={onBack}>
+                  <ChevronLeft size={24} color={theme.text} />
+                </IconButton>
+              </View>
             )}
             <Text
               accessibilityRole="header"
-              style={[styles.title, { fontSize: 28, flex: 1 }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={[
+                styles.title,
+                screenStyles.navigationTitle,
+                folder.isDefaultMyDay && screenStyles.myDayTitle,
+              ]}
             >
               {folder.name}
             </Text>
-            {folder.isDefaultMyDay && (
+            <View style={screenStyles.navigationActions}>
+              {folder.isDefaultMyDay && (
+                <IconButton
+                  label="Thêm từ thư mục khác"
+                  onPress={() => setImporting(true)}
+                >
+                  <FolderPlus size={22} color={theme.accent} />
+                </IconButton>
+              )}
               <IconButton
-                label="Thêm từ thư mục khác"
-                onPress={() => setImporting(true)}
+                label="Thêm công việc"
+                onPress={() => setCreatingTask(true)}
               >
-                <FolderPlus size={22} color={theme.accent} />
+                <Plus size={24} color={theme.accent} />
               </IconButton>
-            )}
-            <IconButton
-              label="Thêm công việc"
-              onPress={() => setCreatingTask(true)}
-            >
-              <Plus size={24} color={theme.accent} />
-            </IconButton>
-            <IconButton label="Thao tác thư mục" onPress={() => setMenu(true)}>
-              <MoreHorizontal size={24} color={theme.muted} />
-            </IconButton>
+              <IconButton
+                label="Thao tác thư mục"
+                onPress={() => setMenu(true)}
+              >
+                <MoreHorizontal size={24} color={theme.muted} />
+              </IconButton>
+            </View>
           </View>
-          <Text style={{ color: theme.muted, fontSize: 14 }}>
-            {new Date().toLocaleDateString('vi-VN', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-            })}
-          </Text>
-          <Text style={{ color: theme.muted, fontSize: 14 }}>
-            {done.length}/{tasks.length} hoàn thành
-          </Text>
+          <View style={screenStyles.headerSummary}>
+            <Text style={[screenStyles.summaryText, screenStyles.summaryDate]}>
+              {new Date().toLocaleDateString('vi-VN', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              })}
+            </Text>
+            <Text style={screenStyles.summaryText}>
+              {done.length}/{tasks.length} hoàn thành
+            </Text>
+          </View>
         </View>
+        {!!tasks.length && (
+          <View style={[styles.row, { flexWrap: 'wrap' }]}>
+            {selecting ? (
+              <>
+                <Text accessibilityLiveRegion="polite" style={styles.text}>
+                  Đã chọn {selected.length}/{tasks.length}
+                </Text>
+                <Button
+                  label={
+                    selected.length === tasks.length
+                      ? 'Bỏ chọn tất cả'
+                      : 'Chọn tất cả'
+                  }
+                  onPress={() => {
+                    setSelected(
+                      selected.length === tasks.length
+                        ? []
+                        : tasks.map(t => t.id),
+                    );
+                    setShowDone(true);
+                  }}
+                />
+                <Button label="Hủy chọn" onPress={finishSelection} />
+              </>
+            ) : (
+              <Button
+                label="Chọn nhiều"
+                onPress={() => {
+                  setSelecting(true);
+                  setShowDone(true);
+                }}
+              />
+            )}
+          </View>
+        )}
         <View style={{ marginTop: 8 }}>
           {!tasks.length && (
             <View style={[styles.card, { paddingVertical: 38 }]}>
@@ -245,6 +347,61 @@ export function FolderDetailScreen({
           </>
         )}
       </ScrollView>
+      {selecting && (
+        <View style={styles.dock}>
+          <View style={[styles.row, { flexWrap: 'wrap' }]}>
+            <Button
+              label="Hoàn thành"
+              disabled={!selected.length}
+              onPress={() => applyCompletion(true)}
+            />
+            <Button
+              label="Bỏ hoàn thành"
+              disabled={!selected.length}
+              onPress={() => applyCompletion(false)}
+            />
+            <Button
+              label="Di chuyển"
+              disabled={!selected.length}
+              onPress={() => setBulkDialog('move')}
+            />
+            <Button
+              label="Ngày đến hạn"
+              disabled={!selected.length}
+              onPress={() => setBulkDialog('dueDay')}
+            />
+            <Button
+              label="Xóa"
+              variant="danger"
+              disabled={!selected.length}
+              onPress={() =>
+                confirm(`Xóa ${selected.length} công việc đã chọn?`, () => {
+                  updateSelectedTasks(id, selected, { type: 'delete' });
+                  finishSelection();
+                })
+              }
+            />
+          </View>
+        </View>
+      )}
+      {bulkDialog === 'move' && (
+        <MoveTaskModal
+          tasks={tasks.filter(t => selected.includes(t.id))}
+          sourceId={id}
+          onClose={() => setBulkDialog(null)}
+          onMoved={finishSelection}
+        />
+      )}
+      {bulkDialog === 'dueDay' && (
+        <BulkDueDayModal
+          count={selected.length}
+          onClose={() => setBulkDialog(null)}
+          onSave={dueDay => {
+            updateSelectedTasks(id, selected, { type: 'dueDay', dueDay });
+            finishSelection();
+          }}
+        />
+      )}
       {creatingTask && (
         <TaskFormModal
           onClose={() => setCreatingTask(false)}
@@ -261,6 +418,13 @@ export function FolderDetailScreen({
           onClose={() => setEditingFolder(false)}
         />
       )}
+      {movingTask && (
+        <MoveTaskModal
+          task={movingTask}
+          sourceId={id}
+          onClose={() => setMovingTask(null)}
+        />
+      )}
       {editingTask && (
         <TaskFormModal
           task={editingTask}
@@ -270,19 +434,26 @@ export function FolderDetailScreen({
             setEditingTask(null);
           }}
         >
+          <Button
+            label="Di chuyển tới thư mục"
+            onPress={() => {
+              setMovingTask(editingTask);
+              setEditingTask(null);
+            }}
+          />
           <View style={[styles.row, { marginTop: 16, flexWrap: 'wrap' }]}>
             {!editingTask.isDone && (
               <>
                 <IconButton
                   label="Đưa lên"
-                  disabled={active[0]?.id === editingTask.id}
+                  disabled={!canMove(editingTask, -1)}
                   onPress={() => move(id, editingTask.id, -1)}
                 >
                   <ArrowUp color={theme.accent} size={20} />
                 </IconButton>
                 <IconButton
                   label="Đưa xuống"
-                  disabled={active[active.length - 1]?.id === editingTask.id}
+                  disabled={!canMove(editingTask, 1)}
                   onPress={() => move(id, editingTask.id, 1)}
                 >
                   <ArrowDown color={theme.accent} size={20} />
@@ -359,6 +530,30 @@ export function FolderDetailScreen({
 }
 
 const screenStyles = StyleSheet.create({
+  navigationHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+  },
+  navigationSide: { width: 96, flexDirection: 'row' },
+  navigationTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 18,
+    textAlign: 'center',
+  },
+  myDayTitle: { textAlign: 'left', fontSize: 24 },
+  navigationActions: { flexDirection: 'row', alignItems: 'center' },
+  headerSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  summaryText: { color: theme.muted, fontSize: 13 },
+  summaryDate: { flexShrink: 1 },
   wallpaper: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
   wallpaperHeader: {
     backgroundColor: theme.panel,

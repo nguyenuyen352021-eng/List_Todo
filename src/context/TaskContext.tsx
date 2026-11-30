@@ -12,6 +12,7 @@ import {
   loadData,
   saveData,
   sortedTasks,
+  myDayTaskPriority,
 } from '../services/storageService';
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 function useTaskState() {
@@ -86,14 +87,88 @@ function useTaskState() {
         setFolders(fs => [...fs]);
       }
     },
-    saveFolder: (input: FolderInput, id?: string) =>
+    saveFolder: (input: FolderInput, id?: string) => {
+      const folderId = id ?? uid();
       setFolders(fs =>
         id
           ? fs.map(f =>
               f.id === id && !f.isDefaultMyDay ? { ...f, ...input } : f,
             )
-          : [...fs, { ...input, id: uid(), isDefaultMyDay: false, tasks: [] }],
-      ),
+          : [
+              ...fs,
+              { ...input, id: folderId, isDefaultMyDay: false, tasks: [] },
+            ],
+      );
+      return folderId;
+    },
+    moveTaskToFolder: (
+      sourceId: string,
+      taskId: string | string[],
+      destinationId: string,
+    ) => {
+      setFolders(fs => {
+        if (sourceId === destinationId) {
+          return fs;
+        }
+        const source = fs.find(f => f.id === sourceId);
+        const destination = fs.find(f => f.id === destinationId);
+        const ids = new Set(Array.isArray(taskId) ? taskId : [taskId]);
+        const moving = sortedTasks(source?.tasks ?? []).filter(t =>
+          ids.has(t.id),
+        );
+        if (!moving.length || !destination) {
+          return fs;
+        }
+        const startOrder =
+          Math.max(-1, ...destination.tasks.map(t => t.order)) + 1;
+        const moved = moving.map((task, index) => ({
+          ...task,
+          sourceFolderId: null,
+          sourceTaskId: undefined,
+          order: startOrder + index,
+        }));
+        const movingIds = new Set(moving.map(t => t.id));
+        return fs.map(f => {
+          if (f.id === sourceId) {
+            return { ...f, tasks: f.tasks.filter(t => !movingIds.has(t.id)) };
+          }
+          if (f.id === destinationId) {
+            return { ...f, tasks: [...f.tasks, ...moved] };
+          }
+          return {
+            ...f,
+            tasks: f.tasks.map(t =>
+              t.sourceFolderId === sourceId &&
+              t.sourceTaskId &&
+              movingIds.has(t.sourceTaskId)
+                ? { ...t, sourceFolderId: destinationId }
+                : t,
+            ),
+          };
+        });
+      });
+    },
+    updateSelectedTasks: (
+      folderId: string,
+      ids: string[],
+      action:
+        | { type: 'delete' }
+        | { type: 'completion'; isDone: boolean }
+        | { type: 'dueDay'; dueDay: string | null },
+    ) => {
+      const selected = new Set(ids);
+      updateTasks(folderId, tasks =>
+        action.type === 'delete'
+          ? tasks.filter(t => !selected.has(t.id))
+          : tasks.map(t =>
+              !selected.has(t.id)
+                ? t
+                : action.type === 'completion'
+                ? { ...t, isDone: action.isDone }
+                : { ...t, dueDay: action.dueDay },
+            ),
+      );
+    },
     deleteFolder: (id: string) =>
       setFolders(fs => fs.filter(f => f.id !== id || f.isDefaultMyDay)),
     addTask: (folderId: string, text: string, dueDay: string | null = null) =>
@@ -139,10 +214,19 @@ function useTaskState() {
       ),
     move: (folderId: string, id: string, direction: number) =>
       updateTasks(folderId, ts => {
-        const active = sortedTasks(ts).filter(t => !t.isDone);
+        const myDayFolders =
+          folderId === 'my-day' ? current.current.folders : undefined;
+        const active = sortedTasks(ts, myDayFolders).filter(t => !t.isDone);
         const index = active.findIndex(t => t.id === id);
         const target = index + direction;
         if (index < 0 || target < 0 || target >= active.length) {
+          return ts;
+        }
+        if (
+          myDayFolders &&
+          myDayTaskPriority(active[index], myDayFolders) !==
+            myDayTaskPriority(active[target], myDayFolders)
+        ) {
           return ts;
         }
         [active[index], active[target]] = [active[target], active[index]];

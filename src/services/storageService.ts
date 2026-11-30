@@ -16,10 +16,31 @@ export const defaultFolder = (): Folder => ({
   autoResetDaily: true,
   tasks: [],
 });
-export const sortedTasks = (tasks: TaskItem[]) =>
-  [...tasks].sort(
-    (a, b) => Number(a.isDone) - Number(b.isDone) || a.order - b.order,
-  );
+// Tasks created directly in My Day stay ahead of imported tasks.
+export const myDayTaskPriority = (task: TaskItem, folders: Folder[]) =>
+  !task.sourceFolderId
+    ? Infinity
+    : folders.find(f => f.id === task.sourceFolderId)?.priority ?? 0;
+
+export function sortedTasks(tasks: TaskItem[], myDayFolders?: Folder[]) {
+  const priorities = myDayFolders
+    ? new Map(tasks.map(t => [t.id, myDayTaskPriority(t, myDayFolders)]))
+    : undefined;
+  return [...tasks].sort((a, b) => {
+    const completion = Number(a.isDone) - Number(b.isDone);
+    if (completion) {
+      return completion;
+    }
+    if (priorities) {
+      const aPriority = priorities.get(a.id)!;
+      const bPriority = priorities.get(b.id)!;
+      if (aPriority !== bPriority) {
+        return bPriority - aPriority;
+      }
+    }
+    return a.order - b.order;
+  });
+}
 export function dailyReset(
   folders: Folder[],
   tracker: DateTracker | null,

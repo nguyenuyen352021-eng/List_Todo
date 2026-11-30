@@ -4,6 +4,7 @@ import { Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { Folder } from '../types/task';
 import { useTasks } from '../context/TaskContext';
 import { Button, FieldError, Sheet, styles, theme } from './ui';
+import { folderIcons } from './FolderIcon';
 const palette = [
   { color: '#FF9F43', name: 'Cam' },
   { color: '#FF5C5C', name: 'Đỏ' },
@@ -17,13 +18,18 @@ const palette = [
 export function FolderFormModal({
   folder,
   onClose,
+  onSaved,
 }: {
   folder?: Folder;
   onClose: () => void;
+  onSaved?: (id: string) => void;
 }) {
   const { saveFolder } = useTasks();
   const [name, setName] = useState(folder?.name ?? '');
   const [color, setColor] = useState(folder?.color ?? palette[0].color);
+  const [icon, setIcon] = useState(
+    folderIcons.find(option => option.id === folder?.icon)?.id ?? 'list',
+  );
   const [priority, setPriority] = useState(String(folder?.priority ?? 0));
   const [reset, setReset] = useState(folder?.autoResetDaily ?? false);
   const [touched, setTouched] = useState({ name: false, priority: false });
@@ -43,15 +49,17 @@ export function FolderFormModal({
             !Number.isFinite(Number(priority))
           }
           onPress={() => {
-            saveFolder(
+            const savedId = saveFolder(
               {
                 name: name.trim(),
                 color,
+                icon,
                 priority: Number(priority),
                 autoResetDaily: reset,
               },
               folder?.id,
             );
+            onSaved?.(savedId);
             onClose();
           }}
         />
@@ -75,6 +83,38 @@ export function FolderFormModal({
             : ''
         }
       />
+      <Text style={styles.text}>Biểu tượng thư mục</Text>
+      <View style={[styles.row, { flexWrap: 'wrap', marginVertical: 16 }]}>
+        {folderIcons.map(({ id, name: iconName, Icon }) => (
+          <Pressable
+            key={id}
+            accessibilityRole="button"
+            accessibilityLabel={`Biểu tượng ${iconName}`}
+            accessibilityState={{ selected: icon === id }}
+            onPress={() => setIcon(id)}
+            style={({ pressed }) => ({
+              opacity: pressed ? 0.65 : 1,
+              width: 56,
+              minHeight: 64,
+              paddingVertical: 8,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4,
+              borderRadius: 14,
+              backgroundColor: icon === id ? color : theme.input,
+              borderWidth: 2,
+              borderColor: icon === id ? theme.text : 'transparent',
+            })}
+          >
+            <Icon size={24} color={theme.text} />
+            <Text
+              style={{ color: theme.text, fontSize: 10, textAlign: 'center' }}
+            >
+              {iconName}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
       <Text style={styles.text}>Màu thư mục</Text>
       <View style={[styles.row, { flexWrap: 'wrap', marginVertical: 16 }]}>
         {palette.map(({ color: c, name: colorName }) => (

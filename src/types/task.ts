@@ -12,6 +12,7 @@ export interface Folder {
   id: string;
   name: string;
   color: string;
+  icon?: string;
   priority: number;
   isDefaultMyDay: boolean;
   autoResetDaily: boolean;
@@ -23,5 +24,5 @@ export interface DateTracker {
 }
 export type FolderInput = Pick<
   Folder,
-  'name' | 'color' | 'priority' | 'autoResetDaily'
+  'name' | 'color' | 'icon' | 'priority' | 'autoResetDaily'
 >;

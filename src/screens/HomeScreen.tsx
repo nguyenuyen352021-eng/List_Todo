@@ -8,10 +8,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { ChevronRight, List, Search, Sun } from 'lucide-react-native';
+import { ChevronRight, Search } from 'lucide-react-native';
 import { formatDueDay } from '../services/dueDay';
 import { useTasks } from '../context/TaskContext';
 import { Button, styles, theme } from '../components/ui';
+import { FolderIcon } from '../components/FolderIcon';
 import { FolderFormModal } from '../components/FolderFormModal';
 export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
   const { folders } = useTasks();
@@ -113,11 +114,11 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
                     justifyContent: 'center',
                   }}
                 >
-                  {f.isDefaultMyDay ? (
-                    <Sun color={theme.accent} size={24} />
-                  ) : (
-                    <List color={theme.text} size={24} />
-                  )}
+                  <FolderIcon
+                    folder={f}
+                    color={f.isDefaultMyDay ? theme.accent : theme.text}
+                    size={24}
+                  />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.text, { fontWeight: '600' }]}>
