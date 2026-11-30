@@ -6,6 +6,7 @@ export interface TaskItem {
   sourceFolderId?: string | null;
   sourceTaskId?: string;
   createdAt: number;
+  dueDay?: string | null;
 }
 export interface Folder {
   id: string;

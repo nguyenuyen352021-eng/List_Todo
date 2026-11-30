@@ -96,20 +96,34 @@ function useTaskState() {
       ),
     deleteFolder: (id: string) =>
       setFolders(fs => fs.filter(f => f.id !== id || f.isDefaultMyDay)),
-    addTask: (folderId: string, text: string) =>
+    addTask: (folderId: string, text: string, dueDay: string | null = null) =>
       updateTasks(folderId, ts => [
         ...ts,
         {
           id: uid(),
           text: text.trim(),
+          dueDay,
           isDone: false,
           order: Math.max(-1, ...ts.map(t => t.order)) + 1,
           createdAt: Date.now(),
         },
       ]),
-    editTask: (folderId: string, id: string, text: string) =>
+    editTask: (
+      folderId: string,
+      id: string,
+      text: string,
+      dueDay?: string | null,
+    ) =>
       updateTasks(folderId, ts =>
-        ts.map(t => (t.id === id ? { ...t, text: text.trim() } : t)),
+        ts.map(t =>
+          t.id === id
+            ? {
+                ...t,
+                text: text.trim(),
+                ...(dueDay !== undefined ? { dueDay } : {}),
+              }
+            : t,
+        ),
       ),
     toggle: (folderId: string, id: string) =>
       updateTasks(folderId, ts =>

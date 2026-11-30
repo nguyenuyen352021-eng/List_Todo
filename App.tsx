@@ -30,7 +30,7 @@ function Planner() {
   }, [selected]);
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -47,7 +47,7 @@ function Planner() {
           !error && (
             <ActivityIndicator
               style={{ flex: 1 }}
-              color="#A3D9E1"
+              color={theme.accent}
               accessibilityLabel="Đang tải dữ liệu"
             />
           )
@@ -63,10 +63,12 @@ function Planner() {
         {ready && (
           <View accessibilityRole="tablist" style={[styles.dock, styles.row]}>
             {[
-              { label: 'Danh sách', value: null, Icon: List },
               { label: 'Ngày của tôi', value: 'my-day', Icon: Sun },
+              { label: 'Danh sách', value: null, Icon: List },
             ].map(tab => {
-              const active = tab.value === selected;
+              const active =
+                tab.value === selected ||
+                (tab.value === null && selected !== 'my-day');
               return (
                 <Pressable
                   key={tab.label}
@@ -81,7 +83,7 @@ function Planner() {
                       justifyContent: 'center',
                       gap: 4,
                       borderRadius: 14,
-                      backgroundColor: active ? '#253442' : 'transparent',
+                      backgroundColor: active ? theme.selected : 'transparent',
                     },
                     pressed && styles.pressed,
                   ]}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
+import { formatDueDay } from '../services/dueDay';
 import { useTasks } from '../context/TaskContext';
 import { sortedTasks } from '../services/storageService';
 import { TaskItem } from '../types/task';
@@ -67,7 +68,14 @@ export function AddFromOtherModal({ onClose }: { onClose: () => void }) {
             )}
             {sortedTasks(f.tasks).map(t => (
               <View key={t.id} style={[styles.row, { paddingTop: 12 }]}>
-                <Text style={[styles.text, { flex: 1 }]}>{t.text}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.text}>{t.text}</Text>
+                  {!!t.dueDay && (
+                    <Text style={styles.muted}>
+                      Đến hạn: {formatDueDay(t.dueDay)}
+                    </Text>
+                  )}
+                </View>
                 <Button
                   label={isAdded(t) ? 'Đã thêm' : 'Thêm'}
                   disabled={isAdded(t)}

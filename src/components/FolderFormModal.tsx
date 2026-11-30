@@ -5,16 +5,14 @@ import { Folder } from '../types/task';
 import { useTasks } from '../context/TaskContext';
 import { Button, FieldError, Sheet, styles, theme } from './ui';
 const palette = [
-  '#E3F2FD',
-  '#FFF3E0',
-  '#E8F5E9',
-  '#FCE4EC',
-  '#EDE7F6',
-  '#E0F7FA',
-  '#FFF9C4',
-  '#FBE9E7',
-  '#D7CCC8',
-  '#CFD8DC',
+  { color: '#FF9F43', name: 'Cam' },
+  { color: '#FF5C5C', name: 'Đỏ' },
+  { color: '#FFDC4A', name: 'Vàng' },
+  { color: '#63DE77', name: 'Xanh lá' },
+  { color: '#44D9E6', name: 'Xanh ngọc' },
+  { color: '#579FFF', name: 'Xanh dương' },
+  { color: '#B58AFF', name: 'Tím' },
+  { color: '#FF80C0', name: 'Hồng' },
 ];
 export function FolderFormModal({
   folder,
@@ -25,7 +23,7 @@ export function FolderFormModal({
 }) {
   const { saveFolder } = useTasks();
   const [name, setName] = useState(folder?.name ?? '');
-  const [color, setColor] = useState(folder?.color ?? palette[0]);
+  const [color, setColor] = useState(folder?.color ?? palette[0].color);
   const [priority, setPriority] = useState(String(folder?.priority ?? 0));
   const [reset, setReset] = useState(folder?.autoResetDaily ?? false);
   const [touched, setTouched] = useState({ name: false, priority: false });
@@ -64,7 +62,7 @@ export function FolderFormModal({
         onBlur={() => setTouched(t => ({ ...t, name: true }))}
         accessibilityLabel="Tên thư mục"
         placeholder="Tên thư mục"
-        placeholderTextColor="#8D9EAD"
+        placeholderTextColor={theme.muted}
         value={name}
         onChangeText={setName}
         style={styles.input}
@@ -79,11 +77,11 @@ export function FolderFormModal({
       />
       <Text style={styles.text}>Màu thư mục</Text>
       <View style={[styles.row, { flexWrap: 'wrap', marginVertical: 16 }]}>
-        {palette.map(c => (
+        {palette.map(({ color: c, name: colorName }) => (
           <Pressable
             key={c}
             accessibilityRole="button"
-            accessibilityLabel={`Màu ${c}`}
+            accessibilityLabel={`Màu ${colorName}`}
             accessibilityState={{ selected: color === c }}
             onPress={() => setColor(c)}
             style={({ pressed }) => ({
@@ -95,10 +93,10 @@ export function FolderFormModal({
               borderRadius: 16,
               backgroundColor: c,
               borderWidth: 3,
-              borderColor: color === c ? '#4BA6CB' : 'transparent',
+              borderColor: color === c ? theme.text : 'transparent',
             })}
           >
-            {color === c && <Check size={22} color={theme.accentInk} />}
+            {color === c && <Check size={22} color={theme.text} />}
           </Pressable>
         ))}
       </View>
@@ -123,8 +121,8 @@ export function FolderFormModal({
         <Switch
           accessibilityLabel="Tự động làm mới mỗi ngày"
           style={{ minWidth: 48, minHeight: 48 }}
-          trackColor={{ false: theme.border, true: '#447E88' }}
-          thumbColor={reset ? theme.accent : '#F8FAFC'}
+          trackColor={{ false: theme.border, true: theme.accent }}
+          thumbColor={theme.surface}
           value={reset}
           onValueChange={setReset}
         />

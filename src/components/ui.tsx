@@ -13,15 +13,20 @@ import { X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export const theme = {
-  background: '#080B10',
-  surface: '#111923',
-  card: '#17202B',
-  border: '#2D3C49',
-  text: '#F8FAFC',
-  muted: '#A6B5C4',
-  accent: '#A3D9E1',
-  accentInk: '#102F36',
-  danger: '#FFB4AB',
+  background: '#FFF9F0',
+  surface: '#FFFCF7',
+  card: 'rgba(255, 249, 238, 0.88)',
+  border: '#E4CEAA',
+  text: '#432D21',
+  muted: '#695343',
+  accent: '#A73532',
+  accentInk: '#FFFFFF',
+  danger: '#A12626',
+  secondary: '#F3E5CD',
+  selected: '#F8DED3',
+  input: '#FFFEFA',
+  pressed: '#EED5B5',
+  panel: 'rgba(255, 249, 238, 0.90)',
 };
 export function Button({
   label,
@@ -45,7 +50,7 @@ export function Button({
         variant === 'primary' && { backgroundColor: theme.accent },
         variant === 'danger' && { borderColor: theme.danger, borderWidth: 1 },
         disabled && { opacity: 0.45 },
-        pressed && styles.pressed,
+        pressed && { opacity: 0.8 },
       ]}
     >
       <Text
@@ -181,12 +186,12 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 13,
     borderRadius: 14,
-    backgroundColor: '#253442',
+    backgroundColor: theme.secondary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   buttonText: {
-    color: '#BFE6EF',
+    color: theme.text,
     fontWeight: '700',
     fontSize: 14,
     lineHeight: 20,
@@ -199,10 +204,10 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pressed: { opacity: 0.65, backgroundColor: '#36515D' },
+  pressed: { opacity: 0.85, backgroundColor: theme.pressed },
   input: {
     minHeight: 52,
-    backgroundColor: '#1C2631',
+    backgroundColor: theme.input,
     color: theme.text,
     borderWidth: 1,
     borderColor: theme.border,
@@ -220,7 +225,7 @@ export const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: '#00000099',
+    backgroundColor: 'rgba(67, 45, 33, 0.35)',
     justifyContent: 'flex-end',
   },
   sheet: {

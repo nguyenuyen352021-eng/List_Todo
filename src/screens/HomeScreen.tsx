@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { ChevronRight, List, Search, Sun } from 'lucide-react-native';
+import { formatDueDay } from '../services/dueDay';
 import { useTasks } from '../context/TaskContext';
 import { Button, styles, theme } from '../components/ui';
 import { FolderFormModal } from '../components/FolderFormModal';
@@ -26,12 +35,19 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
   );
   return (
     <View style={styles.screen}>
+      <Image
+        source={require('../assets/lists-background.jpg')}
+        resizeMode="cover"
+        accessible={false}
+        pointerEvents="none"
+        style={screenStyles.wallpaper}
+      />
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <View>
+        <View style={screenStyles.header}>
           <Text accessibilityRole="header" style={styles.title}>
             Một ngày thật gọn.
           </Text>
@@ -44,7 +60,7 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
         <View
           style={[
             styles.row,
-            { backgroundColor: '#1C2631', borderRadius: 14, paddingLeft: 14 },
+            { backgroundColor: theme.input, borderRadius: 14, paddingLeft: 14 },
           ]}
         >
           <Search size={20} color={theme.muted} />
@@ -67,7 +83,9 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
             ]}
           />
         </View>
-        <Text style={styles.section}>DANH SÁCH CỦA BẠN · {folders.length}</Text>
+        <Text style={[styles.section, screenStyles.section]}>
+          DANH SÁCH CỦA BẠN · {folders.length}
+        </Text>
         <View>
           {visible.map(f => {
             const done = f.tasks.filter(t => t.isDone).length;
@@ -88,7 +106,9 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
                     width: 48,
                     height: 48,
                     borderRadius: 16,
-                    backgroundColor: '#253442',
+                    backgroundColor: f.isDefaultMyDay
+                      ? theme.secondary
+                      : f.color,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
@@ -96,7 +116,7 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
                   {f.isDefaultMyDay ? (
                     <Sun color={theme.accent} size={24} />
                   ) : (
-                    <List color={f.color} size={24} />
+                    <List color={theme.text} size={24} />
                   )}
                 </View>
                 <View style={{ flex: 1 }}>
@@ -135,6 +155,11 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
                 >
                   <Text style={styles.text}>{t.text}</Text>
                   <Text style={styles.muted}>{f.name}</Text>
+                  {!!t.dueDay && (
+                    <Text style={styles.muted}>
+                      Đến hạn: {formatDueDay(t.dueDay)}
+                    </Text>
+                  )}
                 </Pressable>
               )),
           )}
@@ -150,3 +175,19 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
     </View>
   );
 }
+
+const screenStyles = StyleSheet.create({
+  wallpaper: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  header: {
+    backgroundColor: theme.panel,
+    padding: 16,
+    borderRadius: 18,
+  },
+  section: {
+    backgroundColor: theme.panel,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+});
