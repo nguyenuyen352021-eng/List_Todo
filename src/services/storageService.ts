@@ -1,0 +1,78 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DateTracker, Folder, TaskItem } from '../types/task';
+export const DATA_KEY = '@task_app_data';
+export const DATE_KEY = '@task_app_date_tracker';
+export const localDay = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+    2,
+    '0',
+  )}-${String(date.getDate()).padStart(2, '0')}`;
+export const defaultFolder = (): Folder => ({
+  id: 'my-day',
+  name: 'My Day',
+  color: '#FFFFFF',
+  priority: 9999,
+  isDefaultMyDay: true,
+  autoResetDaily: true,
+  tasks: [],
+});
+export const sortedTasks = (tasks: TaskItem[]) =>
+  [...tasks].sort(
+    (a, b) => Number(a.isDone) - Number(b.isDone) || a.order - b.order,
+  );
+export function dailyReset(
+  folders: Folder[],
+  tracker: DateTracker | null,
+  day = localDay(),
+) {
+  if (!tracker) {
+    return { folders, tracker: { yesterday: day, today: day } };
+  }
+  if (day <= tracker.today) {
+    return { folders, tracker };
+  }
+  return {
+    folders: folders.map(f =>
+      f.isDefaultMyDay || f.autoResetDaily
+        ? { ...f, tasks: f.tasks.map(t => ({ ...t, isDone: false })) }
+        : f,
+    ),
+    tracker: { yesterday: tracker.today, today: day },
+  };
+}
+export async function loadData() {
+  const entries = await AsyncStorage.getMany([DATA_KEY, DATE_KEY]);
+  const parsed: Folder[] = entries[DATA_KEY]
+    ? JSON.parse(entries[DATA_KEY])
+    : [defaultFolder()];
+  if (!Array.isArray(parsed) || parsed.some(f => !Array.isArray(f.tasks))) {
+    throw new Error('Dữ liệu lưu không hợp lệ');
+  }
+  const folders = [
+    defaultFolder(),
+    ...parsed
+      .filter(f => f.id !== 'my-day')
+      .map(f => ({ ...f, isDefaultMyDay: false })),
+  ];
+  const saved = parsed.find(f => f.id === 'my-day');
+  if (saved) {
+    folders[0] = {
+      ...saved,
+      id: 'my-day',
+      isDefaultMyDay: true,
+      autoResetDaily: true,
+      color: '#FFFFFF',
+      priority: 9999,
+    };
+  }
+  return dailyReset(
+    folders,
+    entries[DATE_KEY] ? JSON.parse(entries[DATE_KEY]) : null,
+  );
+}
+export async function saveData(folders: Folder[], tracker: DateTracker) {
+  await AsyncStorage.setMany({
+    [DATA_KEY]: JSON.stringify(folders),
+    [DATE_KEY]: JSON.stringify(tracker),
+  });
+}

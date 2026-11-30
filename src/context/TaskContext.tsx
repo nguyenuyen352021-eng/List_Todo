@@ -1,0 +1,179 @@
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { AppState } from 'react-native';
+import { DateTracker, Folder, FolderInput, TaskItem } from '../types/task';
+import {
+  dailyReset,
+  loadData,
+  saveData,
+  sortedTasks,
+} from '../services/storageService';
+const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+function useTaskState() {
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [tracker, setTracker] = useState<DateTracker | null>(null);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+  const queue = useRef(Promise.resolve());
+  const current = useRef({ folders, tracker });
+  current.current = { folders, tracker };
+  const initialize = async () => {
+    try {
+      const data = await loadData();
+      setFolders(data.folders);
+      setTracker(data.tracker);
+      setReady(true);
+      setError('');
+    } catch {
+      setError('Không thể đọc dữ liệu. Vui lòng thử lại.');
+    }
+  };
+  useEffect(() => {
+    initialize();
+  }, []);
+  useEffect(() => {
+    if (!ready || !tracker) {
+      return;
+    }
+    queue.current = queue.current
+      .catch(() => {})
+      .then(() => saveData(folders, tracker))
+      .then(
+        () => setError(''),
+        () => setError('Chưa lưu được dữ liệu trên thiết bị. Nhấn Thử lại.'),
+      );
+  }, [folders, tracker, ready]);
+  useEffect(() => {
+    const checkAndRunDailyReset = () => {
+      const state = current.current;
+      if (!state.tracker) {
+        return;
+      }
+      const next = dailyReset(state.folders, state.tracker);
+      if (next.tracker !== state.tracker) {
+        setFolders(next.folders);
+        setTracker(next.tracker);
+      }
+    };
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        checkAndRunDailyReset();
+      }
+    });
+    const timer = setInterval(checkAndRunDailyReset, 30000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, []);
+  const updateTasks = (id: string, fn: (tasks: TaskItem[]) => TaskItem[]) =>
+    setFolders(fs =>
+      fs.map(f => (f.id === id ? { ...f, tasks: fn(f.tasks) } : f)),
+    );
+  return {
+    folders,
+    ready,
+    error,
+    retry: () => {
+      if (!ready) {
+        initialize();
+      } else {
+        setFolders(fs => [...fs]);
+      }
+    },
+    saveFolder: (input: FolderInput, id?: string) =>
+      setFolders(fs =>
+        id
+          ? fs.map(f =>
+              f.id === id && !f.isDefaultMyDay ? { ...f, ...input } : f,
+            )
+          : [...fs, { ...input, id: uid(), isDefaultMyDay: false, tasks: [] }],
+      ),
+    deleteFolder: (id: string) =>
+      setFolders(fs => fs.filter(f => f.id !== id || f.isDefaultMyDay)),
+    addTask: (folderId: string, text: string) =>
+      updateTasks(folderId, ts => [
+        ...ts,
+        {
+          id: uid(),
+          text: text.trim(),
+          isDone: false,
+          order: Math.max(-1, ...ts.map(t => t.order)) + 1,
+          createdAt: Date.now(),
+        },
+      ]),
+    editTask: (folderId: string, id: string, text: string) =>
+      updateTasks(folderId, ts =>
+        ts.map(t => (t.id === id ? { ...t, text: text.trim() } : t)),
+      ),
+    toggle: (folderId: string, id: string) =>
+      updateTasks(folderId, ts =>
+        ts.map(t => (t.id === id ? { ...t, isDone: !t.isDone } : t)),
+      ),
+    deleteTask: (folderId: string, id: string) =>
+      updateTasks(folderId, ts => ts.filter(t => t.id !== id)),
+    bulk: (folderId: string, action: 'done' | 'reset' | 'delete') =>
+      updateTasks(folderId, ts =>
+        action === 'delete'
+          ? ts.filter(t => !t.isDone)
+          : ts.map(t => ({ ...t, isDone: action === 'done' })),
+      ),
+    move: (folderId: string, id: string, direction: number) =>
+      updateTasks(folderId, ts => {
+        const active = sortedTasks(ts).filter(t => !t.isDone);
+        const index = active.findIndex(t => t.id === id);
+        const target = index + direction;
+        if (index < 0 || target < 0 || target >= active.length) {
+          return ts;
+        }
+        [active[index], active[target]] = [active[target], active[index]];
+        return [
+          ...active.map((t, order) => ({ ...t, order })),
+          ...ts.filter(t => t.isDone),
+        ];
+      }),
+    importTasks: (source: Folder, tasks: TaskItem[]) =>
+      updateTasks('my-day', ts => {
+        const additions: TaskItem[] = [];
+        tasks.forEach(task => {
+          if (
+            ![...ts, ...additions].some(
+              t =>
+                t.sourceFolderId === source.id &&
+                (t.sourceTaskId === task.id ||
+                  (!t.sourceTaskId && t.text === task.text)),
+            )
+          ) {
+            additions.push({
+              ...task,
+              id: uid(),
+              sourceTaskId: task.id,
+              sourceFolderId: source.id,
+              isDone: false,
+              createdAt: Date.now(),
+              order:
+                Math.max(-1, ...ts.map(t => t.order)) + additions.length + 1,
+            });
+          }
+        });
+        return [...ts, ...additions];
+      }),
+  };
+}
+const Context = createContext<ReturnType<typeof useTaskState> | null>(null);
+export function TaskProvider({ children }: { children: React.ReactNode }) {
+  const state = useTaskState();
+  return <Context.Provider value={state}>{children}</Context.Provider>;
+}
+export function useTasks() {
+  const state = useContext(Context);
+  if (!state) {
+    throw new Error('TaskProvider missing');
+  }
+  return state;
+}
