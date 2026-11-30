@@ -16,6 +16,7 @@ import {
   Plus,
   CalendarDays,
   ChevronDown,
+  ChevronLeft,
   MoreHorizontal,
   Trash2,
 } from 'lucide-react-native';
@@ -173,6 +174,11 @@ export function FolderDetailScreen({
           }
         >
           <View style={styles.row}>
+            {!folder.isDefaultMyDay && (
+              <IconButton label="Về danh sách" onPress={onBack}>
+                <ChevronLeft size={24} color={theme.text} />
+              </IconButton>
+            )}
             <Text
               accessibilityRole="header"
               style={[styles.title, { fontSize: 28, flex: 1 }]}
