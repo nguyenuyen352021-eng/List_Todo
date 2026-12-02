@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, PanResponder, StyleSheet } from 'react-native';
+import {
+  Animated,
+  PanResponder,
+  StyleSheet,
+  StyleProp,
+  ViewStyle,
+} from 'react-native';
 import { styles, theme } from './ui';
 
 export function DraggableTaskCard({
@@ -10,7 +16,9 @@ export function DraggableTaskCard({
   previewOffset = 0,
   onMeasure,
   children,
+  style,
 }: {
+  style?: StyleProp<ViewStyle>;
   disabled: boolean;
   onDraggingChange: (dragging: boolean) => void;
   onDrop: (offset: number) => void;
@@ -77,6 +85,7 @@ export function DraggableTaskCard({
         styles.card,
         styles.row,
         cardStyles.card,
+        style,
         dragging && cardStyles.dragging,
         { transform: [{ translateY: dragging ? offset : previewOffset }] },
       ]}

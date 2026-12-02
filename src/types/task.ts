@@ -24,6 +24,9 @@ export interface Folder {
   color: string;
   icon?: string;
   priority: number;
+  listOrder?: number;
+  isHidden?: boolean;
+  showWhenEmpty?: boolean;
   isDefaultMyDay: boolean;
   autoResetDaily: boolean;
   tasks: TaskItem[];

@@ -1,3 +1,5 @@
+import { updateFoldersSelection } from '../services/folderVisibility';
+import { reorderFolders } from '../services/folderOrder';
 import { resetDailyTasks, updateFolderSettings } from '../services/dailyTasks';
 import React, {
   createContext,
@@ -110,6 +112,12 @@ function useTaskState() {
         setFolders(fs => [...fs]);
       }
     },
+    updateSelectedFolders: (
+      ids: string[],
+      action: 'delete' | 'hide' | 'show',
+    ) => setFolders(fs => updateFoldersSelection(fs, ids, action)),
+    reorderFolder: (id: string, targetId: string) =>
+      setFolders(fs => reorderFolders(fs, id, targetId)),
     saveFolder: (input: FolderInput, id?: string) => {
       const folderId = id ?? uid();
       setFolders(fs =>

@@ -53,6 +53,9 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
   }
   const overdue: Folder = {
     id: OVERDUE_ID,
+    listOrder: existing?.listOrder,
+    isHidden: existing?.isHidden,
+    showWhenEmpty: existing?.showWhenEmpty,
     name: 'Task quá hạn',
     color: '#FADBD8',
     priority: 9998,
