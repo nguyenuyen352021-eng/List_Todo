@@ -145,7 +145,7 @@ export function Sheet({
           </View>
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingBottom: 8 }}
+            contentContainerStyle={styles.sheetContent}
           >
             {children}
           </ScrollView>
@@ -247,6 +247,7 @@ export const styles = StyleSheet.create({
     borderRadius: 2,
     alignSelf: 'center',
   },
+  sheetContent: { paddingBottom: 8, gap: 8 },
   sheetFooter: {
     borderTopWidth: 1,
     borderColor: theme.border,

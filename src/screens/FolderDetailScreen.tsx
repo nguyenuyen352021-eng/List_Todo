@@ -542,7 +542,7 @@ function DefaultFolderDetailScreen({
       )}
       {menu && (
         <Sheet title="Thao tác thư mục" onClose={() => setMenu(false)}>
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: 8 }}>
             <Button
               label="Hoàn thành tất cả"
               onPress={() => {

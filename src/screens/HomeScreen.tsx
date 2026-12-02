@@ -13,7 +13,9 @@ import {
   Check,
   ChevronRight,
   MoreHorizontal,
+  Plus,
   Search,
+  X,
 } from 'lucide-react-native';
 import { DraggableTaskCard } from '../components/DraggableTaskCard';
 import {
@@ -70,10 +72,7 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
       offset,
       layouts.current,
     );
-  const remaining = sorted.reduce(
-    (sum, f) => sum + f.tasks.filter(t => !t.isDone).length,
-    0,
-  );
+
   return (
     <View style={styles.screen}>
       <Image
@@ -89,22 +88,7 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <View style={screenStyles.header}>
-          <Text accessibilityRole="header" style={styles.title}>
-            Một ngày thật gọn.
-          </Text>
-          <Text style={[styles.muted, { marginTop: 6 }]}>
-            {remaining
-              ? `${remaining} công việc đang chờ bạn.`
-              : 'Chọn điều quan trọng và bắt đầu từ đó.'}
-          </Text>
-        </View>
-        <View
-          style={[
-            styles.row,
-            { backgroundColor: theme.input, borderRadius: 14, paddingLeft: 14 },
-          ]}
-        >
+        <View style={[styles.row, screenStyles.searchContainer]}>
           <Search size={20} color={theme.muted} />
           <TextInput
             accessibilityLabel="Tìm công việc hoặc thư mục"
@@ -113,7 +97,7 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
             value={search}
             onChangeText={setSearch}
             returnKeyType="search"
-            clearButtonMode="while-editing"
+            clearButtonMode="never"
             style={[
               styles.input,
               {
@@ -124,11 +108,26 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
               },
             ]}
           />
+          {search.length > 0 && (
+            <IconButton
+              label="Xóa nội dung tìm kiếm"
+              onPress={() => setSearch('')}
+            >
+              <X size={20} color={theme.muted} />
+            </IconButton>
+          )}
         </View>
         <View style={[styles.row, screenStyles.section]}>
           <Text style={[styles.text, { flex: 1 }]}>
             DANH SÁCH CỦA BẠN · {sorted.length}
           </Text>
+          <IconButton
+            label="Tạo thư mục mới"
+            onPress={() => setCreating(true)}
+            disabled={dragging}
+          >
+            <Plus size={24} color={theme.accent} />
+          </IconButton>
           <IconButton
             label="Thao tác danh sách"
             onPress={() => setMenu(true)}
@@ -304,8 +303,8 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
               )),
           )}
       </ScrollView>
-      <View style={styles.dock}>
-        {selecting ? (
+      {selecting && (
+        <View style={styles.dock}>
           <View style={[styles.row, screenStyles.selectionActions]}>
             <Button
               label={`Ẩn (${selectedIds.length})`}
@@ -341,14 +340,8 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
               }
             />
           </View>
-        ) : (
-          <Button
-            variant="primary"
-            label="＋ Tạo thư mục mới"
-            onPress={() => setCreating(true)}
-          />
-        )}
-      </View>
+        </View>
+      )}
       {menu && (
         <Sheet title="Thao tác danh sách" onClose={() => setMenu(false)}>
           <Button
@@ -407,6 +400,14 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
 }
 
 const screenStyles = StyleSheet.create({
+  searchContainer: {
+    backgroundColor: theme.input,
+    borderRadius: 14,
+    paddingLeft: 14,
+    paddingRight: 4,
+    borderWidth: 1.5,
+    borderColor: theme.muted,
+  },
   selectionActions: { flexWrap: 'wrap' },
   selectedFolder: { backgroundColor: theme.selected },
   checkbox: {
