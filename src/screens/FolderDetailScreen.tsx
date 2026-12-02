@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -35,6 +35,8 @@ import { TaskFormModal } from '../components/TaskFormModal';
 import { BulkDueDayModal } from '../components/BulkDueDayModal';
 import { MoveTaskModal } from '../components/MoveTaskModal';
 import { FolderFormModal } from '../components/FolderFormModal';
+import { DraggableTaskCard } from '../components/DraggableTaskCard';
+import { CardLayout, dragPlacement } from '../services/dragPlacement';
 import { TrackingFolderScreen } from './TrackingFolderScreen';
 export function FolderDetailScreen(props: { id: string; onBack: () => void }) {
   const { folders } = useTasks();
@@ -89,6 +91,10 @@ function DefaultFolderDetailScreen({
     updateSelectedTasks(id, selected, { type: 'completion', isDone });
     finishSelection();
   };
+  const [dragging, setDragging] = useState(false);
+  const cardLayouts = useRef(new Map<string, CardLayout>());
+  const [dropPreview, setDropPreview] =
+    useState<ReturnType<typeof dragPlacement>>(null);
   const [showDone, setShowDone] = useState(true);
   const tasks = sortedTasks(
     folder.tasks,
@@ -116,6 +122,33 @@ function DefaultFolderDetailScreen({
           myDayTaskPriority(neighbor, folders))
     );
   };
+  const findDrop = (task: TaskItem, offset: number) =>
+    dragPlacement(
+      active
+        .filter(
+          item =>
+            isOverdue(item, localDay()) === isOverdue(task, localDay()) &&
+            (!folder.isDefaultMyDay ||
+              myDayTaskPriority(item, folders) ===
+                myDayTaskPriority(task, folders)),
+        )
+        .map(item => item.id),
+      task.id,
+      offset,
+      cardLayouts.current,
+    );
+  const dropTask = (task: TaskItem, offset: number) => {
+    const placement = findDrop(task, offset);
+    if (!placement) {
+      return;
+    }
+    const from = active.findIndex(item => item.id === task.id);
+    const target = active.findIndex(item => item.id === placement.targetId);
+    const direction = target > from ? 1 : -1;
+    for (let step = 0; step < Math.abs(target - from); step++) {
+      move(id, task.id, direction);
+    }
+  };
   const confirm = (title: string, action: () => void) =>
     Alert.alert(title, 'Thao tác này không thể hoàn tác.', [
       { text: 'Hủy', style: 'cancel' },
@@ -125,9 +158,21 @@ function DefaultFolderDetailScreen({
     const source = folders.find(f => f.id === t.sourceFolderId);
     const expired = isOverdue(t, localDay());
     return (
-      <View
+      <DraggableTaskCard
         key={t.id}
+        disabled={selecting || t.isDone}
+        onDraggingChange={isDragging => {
+          setDragging(isDragging);
+          setDropPreview(isDragging ? findDrop(t, 0) : null);
+        }}
+        onDragMove={offset => setDropPreview(findDrop(t, offset))}
+        onDrop={offset => dropTask(t, offset)}
+        onMeasure={(y, height) => cardLayouts.current.set(t.id, { y, height })}
+        previewOffset={dropPreview?.shifts.get(t.id) ?? 0}
         style={{
+          flexDirection: 'column',
+          alignItems: 'stretch',
+          borderWidth: 0,
           backgroundColor:
             selecting && selected.includes(t.id)
               ? theme.selected
@@ -141,113 +186,122 @@ function DefaultFolderDetailScreen({
           marginBottom: 8,
         }}
       >
-        <View style={styles.row}>
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityLabel={`${selecting ? 'Chọn' : 'Hoàn thành'}: ${
-              t.text
-            }`}
-            accessibilityState={{
-              checked: selecting ? selected.includes(t.id) : t.isDone,
-            }}
-            onPress={() =>
-              selecting ? toggleSelection(t.id) : toggle(id, t.id)
-            }
-            style={({ pressed }) => [
-              styles.iconButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <View
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: selecting ? 6 : 12,
-                borderWidth: 2,
-                borderColor: theme.accent,
-                backgroundColor: (
-                  selecting ? selected.includes(t.id) : t.isDone
-                )
-                  ? theme.accent
-                  : 'transparent',
-                alignItems: 'center',
-                justifyContent: 'center',
+        {beginDrag => (
+          <View style={styles.row}>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityLabel={`${selecting ? 'Chọn' : 'Hoàn thành'}: ${
+                t.text
+              }`}
+              accessibilityState={{
+                checked: selecting ? selected.includes(t.id) : t.isDone,
               }}
-            >
-              {(selecting ? selected.includes(t.id) : t.isDone) && (
-                <Check color={theme.accentInk} size={16} />
-              )}
-            </View>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${selecting ? 'Chọn công việc' : 'Sửa'}: ${
-              t.text
-            }`}
-            onPress={() => {
-              if (selecting) {
-                toggleSelection(t.id);
-              } else {
-                setEditingTask(t);
+              onPress={() =>
+                selecting ? toggleSelection(t.id) : toggle(id, t.id)
               }
-            }}
-            style={({ pressed }) => [
-              { flex: 1, minHeight: 48, justifyContent: 'center' },
-              pressed && styles.pressed,
-            ]}
-          >
-            <View style={styles.row}>
-              {source && (
-                <View
-                  style={{
-                    width: 9,
-                    height: 9,
-                    borderRadius: 5,
-                    backgroundColor: source.color,
-                    borderWidth: 1,
-                    borderColor: theme.muted,
-                  }}
-                />
-              )}
-              <Text
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View
                 style={{
-                  color: t.isDone ? theme.muted : theme.text,
-                  fontSize: 16,
-                  lineHeight: 24,
-                  flex: 1,
-                  textDecorationLine: t.isDone ? 'line-through' : 'none',
+                  width: 24,
+                  height: 24,
+                  borderRadius: selecting ? 6 : 12,
+                  borderWidth: 2,
+                  borderColor: theme.accent,
+                  backgroundColor: (
+                    selecting ? selected.includes(t.id) : t.isDone
+                  )
+                    ? theme.accent
+                    : 'transparent',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                {t.text}
-              </Text>
-            </View>
-            <Text style={{ color: theme.muted, marginTop: 5, fontSize: 14 }}>
-              {source?.name ?? (folder.isDefaultMyDay ? 'My Day' : folder.name)}
-            </Text>
-            {!!t.dueDay && (
-              <View style={[styles.row, { marginTop: 6 }]}>
-                <CalendarDays size={16} color={theme.accent} />
-                <Text style={[styles.muted, { color: theme.accent }]}>
-                  Đến hạn: {formatDueDay(t.dueDay)}
+                {(selecting ? selected.includes(t.id) : t.isDone) && (
+                  <Check color={theme.accentInk} size={16} />
+                )}
+              </View>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onLongPress={beginDrag}
+              delayLongPress={350}
+              accessibilityLabel={`${selecting ? 'Chọn công việc' : 'Sửa'}: ${
+                t.text
+              }`}
+              onPress={() => {
+                if (selecting) {
+                  toggleSelection(t.id);
+                } else {
+                  setEditingTask(t);
+                }
+              }}
+              style={({ pressed }) => [
+                { flex: 1, minHeight: 48, justifyContent: 'center' },
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={styles.row}>
+                {source && (
+                  <View
+                    style={{
+                      width: 9,
+                      height: 9,
+                      borderRadius: 5,
+                      backgroundColor: source.color,
+                      borderWidth: 1,
+                      borderColor: theme.muted,
+                    }}
+                  />
+                )}
+                <Text
+                  style={{
+                    color: t.isDone ? theme.muted : theme.text,
+                    fontSize: 16,
+                    lineHeight: 24,
+                    flex: 1,
+                    textDecorationLine: t.isDone ? 'line-through' : 'none',
+                  }}
+                >
+                  {t.text}
                 </Text>
               </View>
-            )}
-            {!!t.missedDays?.length && (
-              <Text style={{ color: theme.danger, marginTop: 6 }}>
-                Bạn đã không thực hiện task này vào ngày{' '}
-                {t.missedDays.map(day => formatDueDay(day)).join(', ')}.
+              <Text style={{ color: theme.muted, marginTop: 5, fontSize: 14 }}>
+                {source?.name ??
+                  (folder.isDefaultMyDay ? 'My Day' : folder.name)}
               </Text>
-            )}
-            {expired && (
-              <Text
-                style={{ color: theme.danger, fontWeight: '700', marginTop: 6 }}
-              >
-                Hết hạn
-              </Text>
-            )}
-          </Pressable>
-        </View>
-      </View>
+              {!!t.dueDay && (
+                <View style={[styles.row, { marginTop: 6 }]}>
+                  <CalendarDays size={16} color={theme.accent} />
+                  <Text style={[styles.muted, { color: theme.accent }]}>
+                    Đến hạn: {formatDueDay(t.dueDay)}
+                  </Text>
+                </View>
+              )}
+              {!!t.missedDays?.length && (
+                <Text style={{ color: theme.danger, marginTop: 6 }}>
+                  Bạn đã không thực hiện task này vào ngày{' '}
+                  {t.missedDays.map(day => formatDueDay(day)).join(', ')}.
+                </Text>
+              )}
+              {expired && (
+                <Text
+                  style={{
+                    color: theme.danger,
+                    fontWeight: '700',
+                    marginTop: 6,
+                  }}
+                >
+                  Hết hạn
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        )}
+      </DraggableTaskCard>
     );
   };
   return (
@@ -262,6 +316,7 @@ function DefaultFolderDetailScreen({
         />
       )}
       <ScrollView
+        scrollEnabled={!dragging}
         keyboardDismissMode="on-drag"
         contentContainerStyle={[styles.content, { paddingTop: 12 }]}
         keyboardShouldPersistTaps="handled"
@@ -378,6 +433,16 @@ function DefaultFolderDetailScreen({
             </View>
           )}
           {active.map(renderTask)}
+          {dropPreview && (
+            <View
+              pointerEvents="none"
+              accessibilityLabel="Vị trí thả công việc"
+              style={[
+                screenStyles.dropTarget,
+                { top: dropPreview.top, height: dropPreview.height },
+              ]}
+            />
+          )}
         </View>
         {!!done.length && (
           <>
@@ -606,6 +671,17 @@ function DefaultFolderDetailScreen({
 }
 
 const screenStyles = StyleSheet.create({
+  dropTarget: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderRadius: 15,
+    borderColor: theme.accent,
+    backgroundColor: theme.selected,
+    zIndex: 1,
+  },
   navigationHeader: {
     flexDirection: 'row',
     alignItems: 'center',
