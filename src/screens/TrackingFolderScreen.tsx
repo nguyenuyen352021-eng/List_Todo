@@ -154,18 +154,16 @@ export function TrackingFolderScreen({
           {schedule.startDate} → {schedule.endDate}
           {ended ? ' · Đã kết thúc' : ''}
         </Text>
-        {!isWeekly && (
-          <Text style={styles.muted}>
-            {schedule.mode === 'range'
-              ? 'Khoảng ngày cố định, không lặp lại.'
-              : `Tự bỏ tích khi sang ${
-                  schedule.mode === 'week' ? 'tuần' : 'tháng'
-                } mới.`}
-          </Text>
-        )}
-        {!ended && !isWeekly && (
-          <Text style={styles.muted}>
-            Nhấn giữ công việc rồi kéo lên/xuống để sắp xếp.
+        <Text style={[styles.muted, isWeekly && screenStyles.helperText]}>
+          {schedule.mode === 'range'
+            ? 'Khoảng ngày cố định, không lặp lại.'
+            : schedule.mode === 'week'
+            ? 'Tự bỏ check tất cả task khi bắt đầu tuần mới.'
+            : 'Tự bỏ tích khi sang tháng mới.'}
+        </Text>
+        {!ended && (
+          <Text style={[styles.muted, isWeekly && screenStyles.helperText]}>
+            Nhấn giữ task rồi kéo lên/xuống và thả để sắp xếp vị trí.
           </Text>
         )}
       </View>
@@ -417,5 +415,6 @@ export function TrackingFolderScreen({
 const screenStyles = StyleSheet.create({
   compactHeader: { paddingTop: 8, paddingHorizontal: 16, gap: 4 },
   centeredTitle: { minWidth: 0, fontSize: 18, textAlign: 'center' },
+  helperText: { fontSize: 12, lineHeight: 18 },
   dateRange: { fontSize: 12, textAlign: 'center' },
 });

@@ -232,6 +232,12 @@ function DefaultFolderDetailScreen({
                 </Text>
               </View>
             )}
+            {!!t.missedDays?.length && (
+              <Text style={{ color: theme.danger, marginTop: 6 }}>
+                Bạn đã không thực hiện task này vào ngày{' '}
+                {t.missedDays.map(day => formatDueDay(day)).join(', ')}.
+              </Text>
+            )}
             {expired && (
               <Text
                 style={{ color: theme.danger, fontWeight: '700', marginTop: 6 }}
@@ -308,6 +314,12 @@ function DefaultFolderDetailScreen({
               </IconButton>
             </View>
           </View>
+          {folder.type === 'daily' && (
+            <Text style={styles.muted}>
+              Hoàn thành mỗi ngày. Tự bỏ check khi sang ngày mới; ngày bỏ lỡ
+              được ghi vào Task quá hạn.
+            </Text>
+          )}
           <View style={screenStyles.headerSummary}>
             <Text style={[screenStyles.summaryText, screenStyles.summaryDate]}>
               {new Date().toLocaleDateString('vi-VN', {

@@ -1,3 +1,4 @@
+import { resetDailyTasks } from './dailyTasks';
 import { resetTracking } from './tracking';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DateTracker, Folder, TaskItem } from '../types/task';
@@ -53,7 +54,7 @@ export function dailyReset(
   tracker: DateTracker | null,
   day = localDay(),
 ) {
-  folders = resetTracking(folders, day);
+  folders = resetDailyTasks(resetTracking(folders, day), day);
   if (!tracker) {
     return { folders, tracker: { yesterday: day, today: day } };
   }
@@ -62,7 +63,8 @@ export function dailyReset(
   }
   return {
     folders: folders.map(f =>
-      f.isDefaultMyDay || (f.type !== 'tracking' && f.autoResetDaily)
+      f.isDefaultMyDay ||
+      (f.type !== 'tracking' && f.type !== 'daily' && f.autoResetDaily)
         ? { ...f, tasks: f.tasks.map(t => ({ ...t, isDone: false })) }
         : f,
     ),

@@ -1,3 +1,4 @@
+import { resetDailyTasks, updateFolderSettings } from '../services/dailyTasks';
 import React, {
   createContext,
   useCallback,
@@ -30,7 +31,9 @@ function useTaskState() {
     (update: Folder[] | ((previous: Folder[]) => Folder[])) =>
       setFolderState(previous =>
         reconcileOverdue(
-          typeof update === 'function' ? update(previous) : update,
+          typeof update === 'function'
+            ? update(resetDailyTasks(previous, localDay()))
+            : resetDailyTasks(update, localDay()),
           localDay(),
         ),
       ),
@@ -113,7 +116,7 @@ function useTaskState() {
         id
           ? fs.map(f =>
               f.id === id && !f.isDefaultMyDay && f.id !== OVERDUE_ID
-                ? { ...f, ...input }
+                ? updateFolderSettings(f, input, localDay())
                 : f,
             )
           : [
@@ -152,6 +155,8 @@ function useTaskState() {
           ...task,
           sourceFolderId: null,
           sourceTaskId: undefined,
+          dailyDate: destination.type === 'daily' ? localDay() : undefined,
+          missedDays: undefined,
           order: startOrder + index,
         }));
         const movingIds = new Set(moving.map(t => t.id));
@@ -212,6 +217,11 @@ function useTaskState() {
           id: uid(),
           text: text.trim(),
           trackingDay,
+          dailyDate:
+            current.current.folders.find(f => f.id === folderId)?.type ===
+            'daily'
+              ? localDay()
+              : undefined,
           dueDay,
           isDone: false,
           order: Math.max(-1, ...ts.map(t => t.order)) + 1,
@@ -306,6 +316,8 @@ function useTaskState() {
             additions.push({
               ...task,
               id: uid(),
+              dailyDate: undefined,
+              missedDays: undefined,
               sourceTaskId: task.id,
               sourceFolderId: source.id,
               isDone: false,

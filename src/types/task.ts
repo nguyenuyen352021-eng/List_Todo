@@ -8,6 +8,8 @@ export interface TaskItem {
   createdAt: number;
   dueDay?: string | null;
   trackingDay?: number;
+  dailyDate?: string;
+  missedDays?: string[];
 }
 export interface TrackingSchedule {
   mode: 'range' | 'week' | 'month';
@@ -15,7 +17,7 @@ export interface TrackingSchedule {
   endDate: string;
 }
 export interface Folder {
-  type?: 'default' | 'tracking';
+  type?: 'default' | 'tracking' | 'daily';
   schedule?: TrackingSchedule;
   id: string;
   name: string;

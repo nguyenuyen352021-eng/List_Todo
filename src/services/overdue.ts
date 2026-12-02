@@ -2,7 +2,10 @@ import { Folder, TaskItem } from '../types/task';
 
 export const OVERDUE_ID = 'overdue';
 export const isOverdue = (task: TaskItem, day: string) =>
-  !!task.dueDay && /^\d{4}-\d{2}-\d{2}$/.test(task.dueDay) && task.dueDay < day;
+  !!task.missedDays?.length ||
+  (!!task.dueDay &&
+    /^\d{4}-\d{2}-\d{2}$/.test(task.dueDay) &&
+    task.dueDay < day);
 
 // The overdue list owns tasks moved from My Day and mirrors tasks in other lists.
 export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
@@ -35,7 +38,9 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
     .filter(f => !f.isDefaultMyDay)
     .flatMap(f =>
       f.tasks
-        .filter(t => isOverdue(t, day))
+        .filter(t =>
+          f.type === 'daily' ? !!t.missedDays?.length : isOverdue(t, day),
+        )
         .map(t => ({
           ...t,
           id: `overdue:${f.id}:${t.id}`,

@@ -74,7 +74,8 @@ export function FolderFormModal({
                 color,
                 icon,
                 priority: Number(priority),
-                autoResetDaily: type === 'default' && reset,
+                autoResetDaily:
+                  type === 'daily' || (type === 'default' && reset),
                 type,
                 schedule:
                   type === 'tracking'
@@ -106,7 +107,28 @@ export function FolderFormModal({
           onPress={() => setType('tracking')}
           disabled={!!folder || !allowTracking}
         />
+        <Button
+          label={`${type === 'daily' ? '✓ ' : ''}Daily task`}
+          onPress={() => setType('daily')}
+          disabled={
+            !!folder && folder.type !== 'default' && folder.type !== undefined
+          }
+        />
       </View>
+      {folder &&
+        type === 'daily' &&
+        (folder.type ?? 'default') === 'default' && (
+          <Text style={styles.muted}>
+            Bắt đầu theo dõi từ hôm nay, giữ nguyên task và ngày đến hạn hiện
+            có.
+          </Text>
+        )}
+      {type === 'daily' && (
+        <Text style={styles.muted}>
+          Task cần hoàn thành mỗi ngày. Những ngày bỏ lỡ sẽ được ghi lại trong
+          Task quá hạn. Nếu có ngày đến hạn, chỉ theo dõi đến hết ngày đó.
+        </Text>
+      )}
       {type === 'tracking' && (
         <>
           <View style={[styles.row, { flexWrap: 'wrap' }]}>
