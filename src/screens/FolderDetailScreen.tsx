@@ -392,8 +392,18 @@ function DefaultFolderDetailScreen({
                 pressed && styles.pressed,
               ]}
             >
-              <ChevronDown size={20} color={theme.text} />
-              <Text style={styles.text}>Đã hoàn thành · {done.length}</Text>
+              <ChevronDown
+                size={20}
+                color={folder.isDefaultMyDay ? theme.accent : theme.text}
+              />
+              <Text
+                style={[
+                  styles.text,
+                  folder.isDefaultMyDay && screenStyles.completedTitle,
+                ]}
+              >
+                Đã hoàn thành · {done.length}
+              </Text>
             </Pressable>
             {showDone && done.map(renderTask)}
           </>
@@ -627,8 +637,11 @@ const screenStyles = StyleSheet.create({
     borderRadius: 18,
     gap: 12,
   },
+  completedTitle: { color: theme.accent, fontWeight: '700' },
   completedHeader: {
-    backgroundColor: theme.panel,
+    backgroundColor: '#EAC6A5',
+    borderWidth: 1,
+    borderColor: '#B7865D',
     paddingHorizontal: 12,
     borderRadius: 14,
   },
