@@ -1,5 +1,7 @@
+import { resetTracking } from './tracking';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DateTracker, Folder, TaskItem } from '../types/task';
+import { isOverdue, reconcileOverdue } from './overdue';
 export const DATA_KEY = '@task_app_data';
 export const DATE_KEY = '@task_app_date_tracker';
 export const localDay = (date = new Date()) =>
@@ -23,6 +25,7 @@ export const myDayTaskPriority = (task: TaskItem, folders: Folder[]) =>
     : folders.find(f => f.id === task.sourceFolderId)?.priority ?? 0;
 
 export function sortedTasks(tasks: TaskItem[], myDayFolders?: Folder[]) {
+  const day = localDay();
   const priorities = myDayFolders
     ? new Map(tasks.map(t => [t.id, myDayTaskPriority(t, myDayFolders)]))
     : undefined;
@@ -30,6 +33,10 @@ export function sortedTasks(tasks: TaskItem[], myDayFolders?: Folder[]) {
     const completion = Number(a.isDone) - Number(b.isDone);
     if (completion) {
       return completion;
+    }
+    const overdue = Number(isOverdue(b, day)) - Number(isOverdue(a, day));
+    if (overdue) {
+      return overdue;
     }
     if (priorities) {
       const aPriority = priorities.get(a.id)!;
@@ -46,6 +53,7 @@ export function dailyReset(
   tracker: DateTracker | null,
   day = localDay(),
 ) {
+  folders = resetTracking(folders, day);
   if (!tracker) {
     return { folders, tracker: { yesterday: day, today: day } };
   }
@@ -54,7 +62,7 @@ export function dailyReset(
   }
   return {
     folders: folders.map(f =>
-      f.isDefaultMyDay || f.autoResetDaily
+      f.isDefaultMyDay || (f.type !== 'tracking' && f.autoResetDaily)
         ? { ...f, tasks: f.tasks.map(t => ({ ...t, isDone: false })) }
         : f,
     ),
@@ -86,10 +94,11 @@ export async function loadData() {
       priority: 9999,
     };
   }
-  return dailyReset(
+  const result = dailyReset(
     folders,
     entries[DATE_KEY] ? JSON.parse(entries[DATE_KEY]) : null,
   );
+  return { ...result, folders: reconcileOverdue(result.folders, localDay()) };
 }
 export async function saveData(folders: Folder[], tracker: DateTracker) {
   await AsyncStorage.setMany({

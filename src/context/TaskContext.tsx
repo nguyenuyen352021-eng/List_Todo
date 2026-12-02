@@ -1,11 +1,13 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useRef,
   useState,
 } from 'react';
 import { AppState } from 'react-native';
+import { moveTrackingTask } from '../services/tracking';
 import { DateTracker, Folder, FolderInput, TaskItem } from '../types/task';
 import {
   dailyReset,
@@ -13,17 +15,34 @@ import {
   saveData,
   sortedTasks,
   myDayTaskPriority,
+  localDay,
 } from '../services/storageService';
+import {
+  OVERDUE_ID,
+  reconcileOverdue,
+  updateFolderTasks,
+  isOverdue,
+} from '../services/overdue';
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 function useTaskState() {
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const [folders, setFolderState] = useState<Folder[]>([]);
+  const setFolders = useCallback(
+    (update: Folder[] | ((previous: Folder[]) => Folder[])) =>
+      setFolderState(previous =>
+        reconcileOverdue(
+          typeof update === 'function' ? update(previous) : update,
+          localDay(),
+        ),
+      ),
+    [],
+  );
   const [tracker, setTracker] = useState<DateTracker | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const queue = useRef(Promise.resolve());
   const current = useRef({ folders, tracker });
   current.current = { folders, tracker };
-  const initialize = async () => {
+  const initialize = useCallback(async () => {
     try {
       const data = await loadData();
       setFolders(data.folders);
@@ -33,10 +52,10 @@ function useTaskState() {
     } catch {
       setError('Không thể đọc dữ liệu. Vui lòng thử lại.');
     }
-  };
+  }, [setFolders]);
   useEffect(() => {
     initialize();
-  }, []);
+  }, [initialize]);
   useEffect(() => {
     if (!ready || !tracker) {
       return;
@@ -56,8 +75,11 @@ function useTaskState() {
         return;
       }
       const next = dailyReset(state.folders, state.tracker);
+      const checked = reconcileOverdue(next.folders, localDay());
+      if (checked !== state.folders) {
+        setFolders(checked);
+      }
       if (next.tracker !== state.tracker) {
-        setFolders(next.folders);
         setTracker(next.tracker);
       }
     };
@@ -71,11 +93,9 @@ function useTaskState() {
       subscription.remove();
       clearInterval(timer);
     };
-  }, []);
+  }, [setFolders]);
   const updateTasks = (id: string, fn: (tasks: TaskItem[]) => TaskItem[]) =>
-    setFolders(fs =>
-      fs.map(f => (f.id === id ? { ...f, tasks: fn(f.tasks) } : f)),
-    );
+    setFolders(fs => updateFolderTasks(fs, id, fn));
   return {
     folders,
     ready,
@@ -92,7 +112,9 @@ function useTaskState() {
       setFolders(fs =>
         id
           ? fs.map(f =>
-              f.id === id && !f.isDefaultMyDay ? { ...f, ...input } : f,
+              f.id === id && !f.isDefaultMyDay && f.id !== OVERDUE_ID
+                ? { ...f, ...input }
+                : f,
             )
           : [
               ...fs,
@@ -107,7 +129,12 @@ function useTaskState() {
       destinationId: string,
     ) => {
       setFolders(fs => {
-        if (sourceId === destinationId) {
+        if (
+          sourceId === destinationId ||
+          destinationId === OVERDUE_ID ||
+          fs.find(f => f.id === destinationId)?.type === 'tracking' ||
+          sourceId === OVERDUE_ID
+        ) {
           return fs;
         }
         const source = fs.find(f => f.id === sourceId);
@@ -170,13 +197,21 @@ function useTaskState() {
       );
     },
     deleteFolder: (id: string) =>
-      setFolders(fs => fs.filter(f => f.id !== id || f.isDefaultMyDay)),
-    addTask: (folderId: string, text: string, dueDay: string | null = null) =>
+      setFolders(fs =>
+        fs.filter(f => f.id !== id || f.isDefaultMyDay || f.id === OVERDUE_ID),
+      ),
+    addTask: (
+      folderId: string,
+      text: string,
+      dueDay: string | null = null,
+      trackingDay?: number,
+    ) =>
       updateTasks(folderId, ts => [
         ...ts,
         {
           id: uid(),
           text: text.trim(),
+          trackingDay,
           dueDay,
           isDone: false,
           order: Math.max(-1, ...ts.map(t => t.order)) + 1,
@@ -212,6 +247,21 @@ function useTaskState() {
           ? ts.filter(t => !t.isDone)
           : ts.map(t => ({ ...t, isDone: action === 'done' })),
       ),
+    moveTracking: (folderId: string, id: string, direction: number) =>
+      setFolders(fs => {
+        const folder = fs.find(f => f.id === folderId);
+        if (
+          folder?.type !== 'tracking' ||
+          !folder.schedule ||
+          (folder.schedule.mode === 'range' &&
+            localDay() > folder.schedule.endDate)
+        ) {
+          return fs;
+        }
+        return updateFolderTasks(fs, folderId, tasks =>
+          moveTrackingTask(tasks, id, direction),
+        );
+      }),
     move: (folderId: string, id: string, direction: number) =>
       updateTasks(folderId, ts => {
         const myDayFolders =
@@ -220,6 +270,12 @@ function useTaskState() {
         const index = active.findIndex(t => t.id === id);
         const target = index + direction;
         if (index < 0 || target < 0 || target >= active.length) {
+          return ts;
+        }
+        if (
+          isOverdue(active[index], localDay()) !==
+          isOverdue(active[target], localDay())
+        ) {
           return ts;
         }
         if (

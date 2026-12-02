@@ -4,14 +4,17 @@ import { TaskItem } from '../types/task';
 import { formatDueDay, parseDueDay } from '../services/dueDay';
 import { localDay } from '../services/storageService';
 import { Button, FieldError, Sheet, styles, theme } from './ui';
+import { DueDayPicker } from './DueDayPicker';
 
 export function TaskFormModal({
   task,
   onClose,
   onSave,
   children,
+  hideDueDay = false,
 }: {
   task?: TaskItem;
+  hideDueDay?: boolean;
   onClose: () => void;
   onSave: (text: string, dueDay: string | null) => void;
   children?: React.ReactNode;
@@ -55,31 +58,42 @@ export function TaskFormModal({
           touched && !text.trim() ? 'Nhập nội dung công việc để lưu.' : ''
         }
       />
-      <Text style={styles.text}>
-        Ngày đến hạn <Text style={styles.muted}>(tùy chọn)</Text>
-      </Text>
-      <TextInput
-        accessibilityLabel="Ngày đến hạn"
-        placeholder="DD/MM/YYYY"
-        placeholderTextColor={theme.muted}
-        value={due}
-        onChangeText={setDue}
-        keyboardType="numbers-and-punctuation"
-        maxLength={10}
-        style={styles.input}
-      />
-      <FieldError
-        message={
-          invalidDate
-            ? 'Nhập ngày hợp lệ theo DD/MM/YYYY, ví dụ: 25/12/2026, hoặc để trống.'
-            : ''
-        }
-      />
-      <View style={[styles.row, { flexWrap: 'wrap', marginBottom: 12 }]}>
-        <Button label="Hôm nay" onPress={() => selectDay(0)} />
-        <Button label="Ngày mai" onPress={() => selectDay(1)} />
-        {!!due && <Button label="Bỏ ngày" onPress={() => setDue('')} />}
-      </View>
+      {!hideDueDay && (
+        <>
+          <Text style={styles.text}>
+            Ngày đến hạn <Text style={styles.muted}>(tùy chọn)</Text>
+          </Text>
+          {task ? (
+            <DueDayPicker
+              value={parseDueDay(due)}
+              onChange={day => setDue(formatDueDay(day))}
+            />
+          ) : (
+            <TextInput
+              accessibilityLabel="Ngày đến hạn"
+              placeholder="DD/MM/YYYY"
+              placeholderTextColor={theme.muted}
+              value={due}
+              onChangeText={setDue}
+              keyboardType="numbers-and-punctuation"
+              maxLength={10}
+              style={styles.input}
+            />
+          )}
+          <FieldError
+            message={
+              invalidDate
+                ? 'Nhập ngày hợp lệ theo DD/MM/YYYY, ví dụ: 25/12/2026, hoặc để trống.'
+                : ''
+            }
+          />
+          <View style={[styles.row, { flexWrap: 'wrap', marginBottom: 12 }]}>
+            <Button label="Hôm nay" onPress={() => selectDay(0)} />
+            <Button label="Ngày mai" onPress={() => selectDay(1)} />
+            {!!due && <Button label="Bỏ ngày" onPress={() => setDue('')} />}
+          </View>
+        </>
+      )}
       {children}
     </Sheet>
   );

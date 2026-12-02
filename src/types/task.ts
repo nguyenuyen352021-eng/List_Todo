@@ -7,8 +7,16 @@ export interface TaskItem {
   sourceTaskId?: string;
   createdAt: number;
   dueDay?: string | null;
+  trackingDay?: number;
+}
+export interface TrackingSchedule {
+  mode: 'range' | 'week' | 'month';
+  startDate: string;
+  endDate: string;
 }
 export interface Folder {
+  type?: 'default' | 'tracking';
+  schedule?: TrackingSchedule;
   id: string;
   name: string;
   color: string;
@@ -24,5 +32,11 @@ export interface DateTracker {
 }
 export type FolderInput = Pick<
   Folder,
-  'name' | 'color' | 'icon' | 'priority' | 'autoResetDaily'
+  | 'name'
+  | 'color'
+  | 'icon'
+  | 'priority'
+  | 'autoResetDaily'
+  | 'type'
+  | 'schedule'
 >;

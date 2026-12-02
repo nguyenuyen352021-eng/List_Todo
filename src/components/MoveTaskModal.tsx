@@ -6,6 +6,7 @@ import { TaskItem } from '../types/task';
 import { Button, Sheet, styles, theme } from './ui';
 import { FolderIcon } from './FolderIcon';
 import { FolderFormModal } from './FolderFormModal';
+import { OVERDUE_ID } from '../services/overdue';
 
 export function MoveTaskModal({
   task,
@@ -23,7 +24,9 @@ export function MoveTaskModal({
   const { folders, moveTaskToFolder } = useTasks();
   const [creating, setCreating] = useState(false);
   const destinations = folders
-    .filter(f => f.id !== sourceId)
+    .filter(
+      f => f.id !== sourceId && f.id !== OVERDUE_ID && f.type !== 'tracking',
+    )
     .sort(
       (a, b) =>
         Number(b.isDefaultMyDay) - Number(a.isDefaultMyDay) ||
@@ -36,7 +39,11 @@ export function MoveTaskModal({
   };
   if (creating) {
     return (
-      <FolderFormModal onClose={() => setCreating(false)} onSaved={moveTo} />
+      <FolderFormModal
+        allowTracking={false}
+        onClose={() => setCreating(false)}
+        onSaved={moveTo}
+      />
     );
   }
   return (

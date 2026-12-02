@@ -2,14 +2,15 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { formatDueDay } from '../services/dueDay';
 import { useTasks } from '../context/TaskContext';
-import { sortedTasks } from '../services/storageService';
+import { localDay, sortedTasks } from '../services/storageService';
+import { isOverdue, OVERDUE_ID } from '../services/overdue';
 import { TaskItem } from '../types/task';
 import { Button, Sheet, styles } from './ui';
 export function AddFromOtherModal({ onClose }: { onClose: () => void }) {
   const { folders, importTasks } = useTasks();
   const myDay = folders.find(f => f.id === 'my-day')!;
   const custom = folders
-    .filter(f => !f.isDefaultMyDay)
+    .filter(f => !f.isDefaultMyDay && f.id !== OVERDUE_ID)
     .sort((a, b) => b.priority - a.priority);
   return (
     <Sheet
@@ -36,7 +37,9 @@ export function AddFromOtherModal({ onClose }: { onClose: () => void }) {
               (x.sourceTaskId === t.id ||
                 (!x.sourceTaskId && x.text === t.text)),
           );
-        const available = f.tasks.filter(t => !isAdded(t));
+        const available = f.tasks.filter(
+          t => !isAdded(t) && !isOverdue(t, localDay()),
+        );
         return (
           <View key={f.id} style={[styles.card, { marginBottom: 16 }]}>
             <View style={[styles.row, { marginBottom: 12 }]}>
@@ -77,8 +80,14 @@ export function AddFromOtherModal({ onClose }: { onClose: () => void }) {
                   )}
                 </View>
                 <Button
-                  label={isAdded(t) ? 'Đã thêm' : 'Thêm'}
-                  disabled={isAdded(t)}
+                  label={
+                    isOverdue(t, localDay())
+                      ? 'Hết hạn'
+                      : isAdded(t)
+                      ? 'Đã thêm'
+                      : 'Thêm'
+                  }
+                  disabled={isAdded(t) || isOverdue(t, localDay())}
                   onPress={() => importTasks(f, [t])}
                 />
               </View>

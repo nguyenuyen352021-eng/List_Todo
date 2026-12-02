@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   BackHandler,
   KeyboardAvoidingView,
   Platform,
@@ -15,6 +14,7 @@ import { TaskProvider, useTasks } from './src/context/TaskContext';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { FolderDetailScreen } from './src/screens/FolderDetailScreen';
 import { Button, styles, theme } from './src/components/ui';
+import { LaunchScreen } from './src/components/LaunchScreen';
 function Planner() {
   const { ready, error, retry } = useTasks();
   const [selected, setSelected] = useState<string | null>(null);
@@ -28,6 +28,14 @@ function Planner() {
     });
     return () => listener.remove();
   }, [selected]);
+  if (!ready && !error) {
+    return (
+      <View style={styles.screen}>
+        <StatusBar barStyle="dark-content" />
+        <LaunchScreen />
+      </View>
+    );
+  }
   return (
     <SafeAreaView style={styles.screen}>
       <StatusBar barStyle="dark-content" />
@@ -43,15 +51,7 @@ function Planner() {
             <Button label="Thử lại" onPress={retry} />
           </View>
         )}
-        {!ready ? (
-          !error && (
-            <ActivityIndicator
-              style={{ flex: 1 }}
-              color={theme.accent}
-              accessibilityLabel="Đang tải dữ liệu"
-            />
-          )
-        ) : selected ? (
+        {!ready ? null : selected ? (
           <FolderDetailScreen
             key={selected}
             id={selected}

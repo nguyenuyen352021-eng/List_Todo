@@ -22,7 +22,12 @@ import {
 } from 'lucide-react-native';
 import { useTasks } from '../context/TaskContext';
 import { TaskItem } from '../types/task';
-import { myDayTaskPriority, sortedTasks } from '../services/storageService';
+import {
+  localDay,
+  myDayTaskPriority,
+  sortedTasks,
+} from '../services/storageService';
+import { isOverdue, OVERDUE_ID } from '../services/overdue';
 import { Button, IconButton, Sheet, styles, theme } from '../components/ui';
 import { AddFromOtherModal } from '../components/AddFromOtherModal';
 import { formatDueDay } from '../services/dueDay';
@@ -30,7 +35,20 @@ import { TaskFormModal } from '../components/TaskFormModal';
 import { BulkDueDayModal } from '../components/BulkDueDayModal';
 import { MoveTaskModal } from '../components/MoveTaskModal';
 import { FolderFormModal } from '../components/FolderFormModal';
-export function FolderDetailScreen({
+import { TrackingFolderScreen } from './TrackingFolderScreen';
+export function FolderDetailScreen(props: { id: string; onBack: () => void }) {
+  const { folders } = useTasks();
+  const folder = folders.find(f => f.id === props.id);
+  if (!folder) {
+    return null;
+  }
+  return folder.type === 'tracking' && folder.schedule ? (
+    <TrackingFolderScreen folder={folder} onBack={props.onBack} />
+  ) : (
+    <DefaultFolderDetailScreen {...props} />
+  );
+}
+function DefaultFolderDetailScreen({
   id,
   onBack,
 }: {
@@ -78,11 +96,21 @@ export function FolderDetailScreen({
   );
   const active = tasks.filter(t => !t.isDone);
   const done = tasks.filter(t => t.isDone);
+  const removableIds = folder.isDefaultMyDay
+    ? tasks
+        .filter(
+          t =>
+            selected.includes(t.id) &&
+            folders.some(f => f.id === t.sourceFolderId),
+        )
+        .map(t => t.id)
+    : [];
   const canMove = (task: TaskItem, direction: number) => {
     const neighbor =
       active[active.findIndex(t => t.id === task.id) + direction];
     return (
       !!neighbor &&
+      isOverdue(task, localDay()) === isOverdue(neighbor, localDay()) &&
       (!folder.isDefaultMyDay ||
         myDayTaskPriority(task, folders) ===
           myDayTaskPriority(neighbor, folders))
@@ -95,12 +123,17 @@ export function FolderDetailScreen({
     ]);
   const renderTask = (t: TaskItem) => {
     const source = folders.find(f => f.id === t.sourceFolderId);
+    const expired = isOverdue(t, localDay());
     return (
       <View
         key={t.id}
         style={{
           backgroundColor:
-            selecting && selected.includes(t.id) ? theme.selected : theme.card,
+            selecting && selected.includes(t.id)
+              ? theme.selected
+              : expired || (folder.isDefaultMyDay && !source)
+              ? '#FADBD8'
+              : theme.card,
           borderLeftWidth: 3,
           borderLeftColor: source?.color ?? folder.color,
           borderRadius: 15,
@@ -198,6 +231,13 @@ export function FolderDetailScreen({
                   Đến hạn: {formatDueDay(t.dueDay)}
                 </Text>
               </View>
+            )}
+            {expired && (
+              <Text
+                style={{ color: theme.danger, fontWeight: '700', marginTop: 6 }}
+              >
+                Hết hạn
+              </Text>
             )}
           </Pressable>
         </View>
@@ -360,16 +400,28 @@ export function FolderDetailScreen({
               disabled={!selected.length}
               onPress={() => applyCompletion(false)}
             />
-            <Button
-              label="Di chuyển"
-              disabled={!selected.length}
-              onPress={() => setBulkDialog('move')}
-            />
+            {id !== OVERDUE_ID && (
+              <Button
+                label="Di chuyển"
+                disabled={!selected.length}
+                onPress={() => setBulkDialog('move')}
+              />
+            )}
             <Button
               label="Ngày đến hạn"
               disabled={!selected.length}
               onPress={() => setBulkDialog('dueDay')}
             />
+            {folder.isDefaultMyDay && (
+              <Button
+                label="Gỡ khỏi thư mục"
+                disabled={!removableIds.length}
+                onPress={() => {
+                  updateSelectedTasks(id, removableIds, { type: 'delete' });
+                  finishSelection();
+                }}
+              />
+            )}
             <Button
               label="Xóa"
               variant="danger"
@@ -434,13 +486,15 @@ export function FolderDetailScreen({
             setEditingTask(null);
           }}
         >
-          <Button
-            label="Di chuyển tới thư mục"
-            onPress={() => {
-              setMovingTask(editingTask);
-              setEditingTask(null);
-            }}
-          />
+          {id !== OVERDUE_ID && (
+            <Button
+              label="Di chuyển tới thư mục"
+              onPress={() => {
+                setMovingTask(editingTask);
+                setEditingTask(null);
+              }}
+            />
+          )}
           <View style={[styles.row, { marginTop: 16, flexWrap: 'wrap' }]}>
             {!editingTask.isDone && (
               <>
@@ -500,7 +554,7 @@ export function FolderDetailScreen({
                 confirm('Xóa các mục đã xong?', () => bulk(id, 'delete'));
               }}
             />
-            {!folder.isDefaultMyDay && (
+            {!folder.isDefaultMyDay && id !== OVERDUE_ID && (
               <>
                 <Button
                   label="Sửa thư mục"
