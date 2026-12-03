@@ -16,6 +16,7 @@ import {
   ArrowUp,
   Check,
   FolderPlus,
+  Info,
   Plus,
   CalendarDays,
   ChevronDown,
@@ -40,6 +41,7 @@ import { MoveTaskModal } from '../components/MoveTaskModal';
 import { FolderFormModal } from '../components/FolderFormModal';
 import { DraggableTaskCard } from '../components/DraggableTaskCard';
 import { CardLayout, dragPlacement } from '../services/dragPlacement';
+import { SystemFolderInfoModal } from '../components/SystemFolderInfoModal';
 import { TrackingFolderScreen } from './TrackingFolderScreen';
 export function FolderDetailScreen(props: { id: string; onBack: () => void }) {
   const { folders } = useTasks();
@@ -88,6 +90,7 @@ function DefaultFolderDetailScreen({
   const [creatingTask, setCreatingTask] = useState(false);
   const [importing, setImporting] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
   const [editingFolder, setEditingFolder] = useState(false);
   const [movingTask, setMovingTask] = useState<TaskItem | null>(null);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
@@ -372,6 +375,14 @@ function DefaultFolderDetailScreen({
               {folder.name}
             </Text>
             <View style={screenStyles.navigationActions}>
+              {isSystemFolder(folder) && (
+                <IconButton
+                  label={`Thông tin thư mục ${folder.name}`}
+                  onPress={() => setShowInfo(true)}
+                >
+                  <Info size={22} color={theme.accent} />
+                </IconButton>
+              )}
               {folder.isDefaultMyDay && (
                 <IconButton
                   label="Thêm từ thư mục khác"
@@ -711,6 +722,12 @@ function DefaultFolderDetailScreen({
             </IconButton>
           </View>
         </TaskFormModal>
+      )}
+      {showInfo && isSystemFolder(folder) && (
+        <SystemFolderInfoModal
+          folder={folder}
+          onClose={() => setShowInfo(false)}
+        />
       )}
       {menu && (
         <Sheet title="Thao tác thư mục" onClose={() => setMenu(false)}>
