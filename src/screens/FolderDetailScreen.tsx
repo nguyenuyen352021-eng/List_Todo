@@ -41,6 +41,7 @@ import { MoveTaskModal } from '../components/MoveTaskModal';
 import { FolderFormModal } from '../components/FolderFormModal';
 import { DraggableTaskCard } from '../components/DraggableTaskCard';
 import { CardLayout, dragPlacement } from '../services/dragPlacement';
+import { FolderDescriptionModal } from '../components/FolderDescriptionModal';
 import { SystemFolderInfoModal } from '../components/SystemFolderInfoModal';
 import { TrackingFolderScreen } from './TrackingFolderScreen';
 export function FolderDetailScreen(props: { id: string; onBack: () => void }) {
@@ -375,7 +376,7 @@ function DefaultFolderDetailScreen({
               {folder.name}
             </Text>
             <View style={screenStyles.navigationActions}>
-              {isSystemFolder(folder) && (
+              {(isSystemFolder(folder) || !!folder.description?.trim()) && (
                 <IconButton
                   label={`Thông tin thư mục ${folder.name}`}
                   onPress={() => setShowInfo(true)}
@@ -725,6 +726,12 @@ function DefaultFolderDetailScreen({
       )}
       {showInfo && isSystemFolder(folder) && (
         <SystemFolderInfoModal
+          folder={folder}
+          onClose={() => setShowInfo(false)}
+        />
+      )}
+      {showInfo && !isSystemFolder(folder) && !!folder.description?.trim() && (
+        <FolderDescriptionModal
           folder={folder}
           onClose={() => setShowInfo(false)}
         />

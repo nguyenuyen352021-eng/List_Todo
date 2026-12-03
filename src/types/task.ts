@@ -23,6 +23,7 @@ export interface Folder {
   schedule?: TrackingSchedule;
   id: string;
   name: string;
+  description?: string;
   color: string;
   icon?: string;
   priority: number;
@@ -40,6 +41,7 @@ export interface DateTracker {
 export type FolderInput = Pick<
   Folder,
   | 'name'
+  | 'description'
   | 'color'
   | 'icon'
   | 'priority'

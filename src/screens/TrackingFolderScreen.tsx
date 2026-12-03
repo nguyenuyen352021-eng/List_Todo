@@ -13,6 +13,7 @@ import {
   Check,
   ChevronLeft,
   MoreHorizontal,
+  Info,
   Plus,
 } from 'lucide-react-native';
 import { useTasks } from '../context/TaskContext';
@@ -22,6 +23,7 @@ import { readDate, trackingDays } from '../services/tracking';
 import { Button, IconButton, Sheet, styles, theme } from '../components/ui';
 import { TaskFormModal } from '../components/TaskFormModal';
 import { DraggableTaskCard } from '../components/DraggableTaskCard';
+import { FolderDescriptionModal } from '../components/FolderDescriptionModal';
 import { FolderFormModal } from '../components/FolderFormModal';
 
 export function TrackingFolderScreen({
@@ -110,6 +112,7 @@ export function TrackingFolderScreen({
   const [addingDay, setAddingDay] = useState<number | null>(null);
   const [editing, setEditing] = useState<TaskItem | null>(null);
   const [menu, setMenu] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
   const [editingFolder, setEditingFolder] = useState(false);
   const schedule = folder.schedule!;
   const isWeekly = schedule.mode === 'week';
@@ -146,6 +149,14 @@ export function TrackingFolderScreen({
           >
             {folder.name}
           </Text>
+          {!!folder.description?.trim() && (
+            <IconButton
+              label={`Thông tin thư mục ${folder.name}`}
+              onPress={() => setShowInfo(true)}
+            >
+              <Info color={theme.accent} size={22} />
+            </IconButton>
+          )}
           <IconButton label="Thao tác thư mục" onPress={() => setMenu(true)}>
             <MoreHorizontal color={theme.text} size={24} />
           </IconButton>
@@ -375,6 +386,12 @@ export function TrackingFolderScreen({
         <FolderFormModal
           folder={folder}
           onClose={() => setEditingFolder(false)}
+        />
+      )}
+      {showInfo && !!folder.description?.trim() && (
+        <FolderDescriptionModal
+          folder={folder}
+          onClose={() => setShowInfo(false)}
         />
       )}
       {menu && (

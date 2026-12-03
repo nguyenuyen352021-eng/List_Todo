@@ -44,6 +44,7 @@ export function FolderFormModal({
   const invalidRange =
     type === 'tracking' && mode === 'range' && endDate < startDate;
   const [name, setName] = useState(folder?.name ?? '');
+  const [description, setDescription] = useState(folder?.description ?? '');
   const [color, setColor] = useState(folder?.color ?? palette[0].color);
   const [icon, setIcon] = useState(
     folderIcons.find(option => option.id === folder?.icon)?.id ?? 'list',
@@ -71,6 +72,7 @@ export function FolderFormModal({
             const savedId = saveFolder(
               {
                 name: name.trim(),
+                description: description.trim(),
                 color,
                 icon,
                 priority: Number(priority),
@@ -208,6 +210,17 @@ export function FolderFormModal({
             ? 'Nhập tên thư mục, ví dụ: Công việc.'
             : ''
         }
+      />
+      <Text style={styles.text}>Mô tả (không bắt buộc)</Text>
+      <TextInput
+        accessibilityLabel="Mô tả thư mục"
+        placeholder="Nhập mô tả thư mục"
+        placeholderTextColor={theme.muted}
+        value={description}
+        onChangeText={setDescription}
+        multiline
+        textAlignVertical="top"
+        style={[styles.input, { minHeight: 100 }]}
       />
       <Text style={styles.text}>Biểu tượng thư mục</Text>
       <View style={[styles.row, { flexWrap: 'wrap', marginVertical: 16 }]}>
