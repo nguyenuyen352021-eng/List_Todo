@@ -1,5 +1,5 @@
 import { resetDailyTasks } from './dailyTasks';
-import { resetTracking } from './tracking';
+import { dateKey, readDate, resetTracking } from './tracking';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DateTracker, Folder, TaskItem } from '../types/task';
 import { isOverdue, reconcileOverdue } from './overdue';
@@ -64,16 +64,29 @@ export function dailyReset(
       folder.isDefaultMyDay
         ? {
             ...folder,
-            tasks: folder.tasks.filter(
-              task =>
-                !task.isDone ||
-                (!!task.sourceFolderId &&
-                  dailyFolderIds.has(task.sourceFolderId)),
-            ),
+            tasks: folder.tasks.flatMap(task => {
+              if (task.isDone) {
+                return task.sourceFolderId &&
+                  dailyFolderIds.has(task.sourceFolderId)
+                  ? [task]
+                  : [];
+              }
+              const missed = new Set(task.missedDays ?? []);
+              const start = dateKey(new Date(task.createdAt));
+              const date = readDate(
+                start > tracker.today ? start : tracker.today,
+              );
+              while (dateKey(date) < day) {
+                missed.add(dateKey(date));
+                date.setDate(date.getDate() + 1);
+              }
+              return [{ ...task, missedDays: [...missed].sort() }];
+            }),
           }
         : folder,
     );
   }
+  folders = reconcileOverdue(folders, day);
   folders = resetDailyTasks(resetTracking(folders, day), day);
   if (!tracker) {
     return { folders, tracker: { yesterday: day, today: day } };
@@ -82,11 +95,14 @@ export function dailyReset(
     return { folders, tracker };
   }
   return {
-    folders: folders.map(f =>
-      f.isDefaultMyDay ||
-      (f.type !== 'tracking' && f.type !== 'daily' && f.autoResetDaily)
-        ? { ...f, tasks: f.tasks.map(t => ({ ...t, isDone: false })) }
-        : f,
+    folders: reconcileOverdue(
+      folders.map(f =>
+        f.isDefaultMyDay ||
+        (f.type !== 'tracking' && f.type !== 'daily' && f.autoResetDaily)
+          ? { ...f, tasks: f.tasks.map(t => ({ ...t, isDone: false })) }
+          : f,
+      ),
+      day,
     ),
     tracker: { yesterday: tracker.today, today: day },
   };

@@ -14,6 +14,7 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
   const sources = folders.filter(f => f.id !== OVERDUE_ID);
   const myDay = sources.find(f => f.isDefaultMyDay);
   const expired = (myDay?.tasks ?? []).filter(t => isOverdue(t, day));
+  const histories = new Map<TaskItem, string[]>();
   for (const task of expired) {
     const source = sources.find(f => f.id === task.sourceFolderId);
     const original = source?.tasks.find(t =>
@@ -25,6 +26,17 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
       original &&
       original.text === task.text &&
       original.dueDay === task.dueDay;
+    if (matchesOriginal && task.missedDays?.length) {
+      histories.set(
+        original,
+        [
+          ...new Set([
+            ...(histories.get(original) ?? original.missedDays ?? []),
+            ...task.missedDays,
+          ]),
+        ].sort(),
+      );
+    }
     if (!matchesOriginal && !owned.some(t => t.id === task.id)) {
       owned.push({ ...task, sourceFolderId: null, sourceTaskId: undefined });
     }
@@ -32,6 +44,15 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
   const next = sources.map(f =>
     f.isDefaultMyDay && expired.length
       ? { ...f, tasks: f.tasks.filter(t => !isOverdue(t, day)) }
+      : histories.size
+      ? {
+          ...f,
+          tasks: f.tasks.map(task =>
+            histories.has(task)
+              ? { ...task, missedDays: histories.get(task) }
+              : task,
+          ),
+        }
       : f,
   );
   const mirrors = next
