@@ -1,6 +1,9 @@
 import { Folder } from '../../types/task';
 import { resetDailyTasks, updateFolderSettings } from '../dailyTasks';
 import { reconcileOverdue, updateFolderTasks } from '../overdue';
+import { dailyReset } from '../storageService';
+
+jest.mock('@react-native-async-storage/async-storage', () => ({}));
 const daily = (isDone = false): Folder => ({
   id: 'daily',
   name: 'Daily',
@@ -137,4 +140,34 @@ test('tracking type cannot be entered or exited and daily cannot revert to defau
       '2026-12-05',
     ),
   ).toBe(original);
+});
+
+test('daily folder unchecks completed tasks on each new day without the optional reset setting', () => {
+  const original = daily(true);
+  original.autoResetDaily = false;
+  let result = dailyReset(
+    [original],
+    { today: '2026-12-02', yesterday: '2026-12-01' },
+    '2026-12-03',
+  );
+  expect(result.folders.find(f => f.id === 'daily')?.tasks[0]).toMatchObject({
+    isDone: false,
+    dailyDate: '2026-12-03',
+    missedDays: [],
+  });
+  const completed = result.folders.map(f => ({
+    ...f,
+    tasks: f.tasks.map(task => ({ ...task, isDone: true })),
+  }));
+  expect(
+    dailyReset(completed, result.tracker, '2026-12-03').folders.find(
+      f => f.id === 'daily',
+    )?.tasks[0].isDone,
+  ).toBe(true);
+  result = dailyReset(completed, result.tracker, '2026-12-04');
+  expect(result.folders.find(f => f.id === 'daily')?.tasks[0]).toMatchObject({
+    isDone: false,
+    dailyDate: '2026-12-04',
+    missedDays: [],
+  });
 });

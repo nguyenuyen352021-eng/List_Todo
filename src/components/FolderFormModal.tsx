@@ -127,8 +127,9 @@ export function FolderFormModal({
         )}
       {type === 'daily' && (
         <Text style={styles.muted}>
-          Task cần hoàn thành mỗi ngày. Những ngày bỏ lỡ sẽ được ghi lại trong
-          Task quá hạn. Nếu có ngày đến hạn, chỉ theo dõi đến hết ngày đó.
+          Task trong thư mục tự bỏ check khi sang ngày mới. Những ngày bỏ lỡ sẽ
+          được ghi lại trong Task quá hạn. Nếu có ngày đến hạn, chỉ theo dõi đến
+          hết ngày đó.
         </Text>
       )}
       {type === 'tracking' && (

@@ -446,8 +446,8 @@ function DefaultFolderDetailScreen({
           )}
           {folder.type === 'daily' && (
             <Text style={styles.muted}>
-              Hoàn thành mỗi ngày. Tự bỏ check khi sang ngày mới; ngày bỏ lỡ
-              được ghi vào Task quá hạn.
+              Hoàn thành mỗi ngày. Task trong thư mục này tự bỏ check khi sang
+              ngày mới; ngày bỏ lỡ được ghi vào Task quá hạn.
             </Text>
           )}
           <View style={screenStyles.headerSummary}>
