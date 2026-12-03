@@ -22,7 +22,7 @@ export function SystemFolderInfoModal({
       : folder.id === OVERDUE_ID
       ? [
           'Tập hợp công việc có ngày đến hạn trước hôm nay hoặc có ngày bỏ lỡ được ghi nhận.',
-          'Công việc quá hạn từ My Day được chuyển sang đây. Công việc ở thư mục khác được hiển thị liên kết với bản gốc.',
+          'Công việc quá hạn được lưu thành bản sao độc lập. Sửa hoặc xoá ở đây không ảnh hưởng đến task gốc. Daily task tạo một bản sao cho mỗi ngày bỏ lỡ.',
           'Sửa, đánh dấu hoàn thành hoặc xóa công việc liên kết tại đây sẽ cập nhật công việc gốc. Công việc lặp hằng ngày xuất hiện khi có ngày bỏ lỡ.',
         ]
       : [

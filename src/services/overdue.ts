@@ -7,13 +7,20 @@ export const isOverdue = (task: TaskItem, day: string) =>
     /^\d{4}-\d{2}-\d{2}$/.test(task.dueDay) &&
     task.dueDay < day);
 
-// The overdue list owns tasks moved from My Day and mirrors tasks in other lists.
+// Keep independent snapshots and record exported days on each source task.
 export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
   const existing = folders.find(f => f.id === OVERDUE_ID);
-  const owned = (existing?.tasks ?? []).filter(t => !t.sourceFolderId);
+  const owned: TaskItem[] = (existing?.tasks ?? []).map(task => ({
+    ...task,
+    taskType: 'normal' as const,
+    sourceFolderId: null,
+    sourceTaskId: undefined,
+  }));
   const sources = folders.filter(f => f.id !== OVERDUE_ID);
   const myDay = sources.find(f => f.isDefaultMyDay);
-  const expired = (myDay?.tasks ?? []).filter(t => isOverdue(t, day));
+  const expired = (myDay?.tasks ?? []).filter(
+    t => t.taskType !== 'daily' && isOverdue(t, day),
+  );
   const histories = new Map<TaskItem, string[]>();
   for (const task of expired) {
     const source = sources.find(f => f.id === task.sourceFolderId);
@@ -43,7 +50,7 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
   }
   const next = sources.map(f =>
     f.isDefaultMyDay && expired.length
-      ? { ...f, tasks: f.tasks.filter(t => !isOverdue(t, day)) }
+      ? { ...f, tasks: f.tasks.filter(t => !expired.includes(t)) }
       : histories.size
       ? {
           ...f,
@@ -55,21 +62,57 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
         }
       : f,
   );
-  const mirrors = next
-    .filter(f => !f.isDefaultMyDay)
-    .flatMap(f =>
-      f.tasks
-        .filter(t =>
-          f.type === 'daily' ? !!t.missedDays?.length : isOverdue(t, day),
-        )
-        .map(t => ({
-          ...t,
-          id: `overdue:${f.id}:${t.id}`,
-          sourceFolderId: f.id,
-          sourceTaskId: t.id,
-        })),
-    );
-  if (!existing && !owned.length && !mirrors.length) {
+  const copies: TaskItem[] = [];
+  const recorded = next.map(folder => ({
+    ...folder,
+    tasks: folder.tasks.map(task => {
+      if (folder.isDefaultMyDay && task.taskType !== 'daily') {
+        return task;
+      }
+      const daily =
+        (task.taskType ?? (folder.type === 'daily' ? 'daily' : 'normal')) ===
+        'daily';
+      const days = daily
+        ? task.missedDays ?? []
+        : isOverdue(task, day)
+        ? [task.dueDay ?? task.missedDays?.[0] ?? day]
+        : [];
+      const legacy = existing?.tasks.find(
+        t => t.sourceFolderId === folder.id && t.sourceTaskId === task.id,
+      );
+      const processed = new Set([
+        ...(task.overdueDays ?? []),
+        ...(legacy
+          ? daily
+            ? legacy.missedDays ?? []
+            : [legacy.dueDay ?? legacy.missedDays?.[0] ?? day]
+          : []),
+      ]);
+      for (const missedDay of days) {
+        if (processed.has(missedDay)) {
+          continue;
+        }
+        copies.push({
+          ...task,
+          id: `overdue:${folder.id}:${task.id}:${missedDay}`,
+          taskType: 'normal',
+          sourceFolderId: null,
+          sourceTaskId: undefined,
+          dailyDate: undefined,
+          overdueDays: undefined,
+          missedDays: daily ? [missedDay] : task.missedDays,
+          dueDay: daily ? missedDay : task.dueDay,
+          isDone: daily ? false : task.isDone,
+          createdAt: Date.now(),
+        });
+        processed.add(missedDay);
+      }
+      return processed.size === (task.overdueDays?.length ?? 0)
+        ? task
+        : { ...task, overdueDays: [...processed] };
+    }),
+  }));
+  if (!existing && !owned.length && !copies.length) {
     return folders;
   }
   const overdue: Folder = {
@@ -82,52 +125,21 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
     priority: 9998,
     isDefaultMyDay: false,
     autoResetDaily: false,
-    tasks: [...owned, ...mirrors],
+    tasks: [...owned, ...copies],
   };
-  const result = [...next, overdue];
+  const result = [...recorded, overdue];
   return JSON.stringify(result) === JSON.stringify(folders) ? folders : result;
 }
 
-// Edits and deletions of mirrored entries apply to the source task itself.
+// Overdue entries are independent tasks; changes never propagate to sources.
 export function updateFolderTasks(
   folders: Folder[],
   folderId: string,
   update: (tasks: TaskItem[]) => TaskItem[],
 ): Folder[] {
-  if (folderId !== OVERDUE_ID) {
-    return folders.map(f =>
-      f.id === folderId ? { ...f, tasks: update(f.tasks) } : f,
-    );
-  }
-  const previous = folders.find(f => f.id === folderId)?.tasks ?? [];
-  const updated = update(previous);
-  return folders.map(f => {
-    if (f.id === OVERDUE_ID) {
-      return { ...f, tasks: updated.filter(t => !t.sourceFolderId) };
-    }
-    const links = previous.filter(
-      t => t.sourceFolderId === f.id && t.sourceTaskId,
-    );
-    return {
-      ...f,
-      tasks: f.tasks.flatMap(task => {
-        const link = links.find(t => t.sourceTaskId === task.id);
-        if (!link) {
-          return [task];
-        }
-        const edited = updated.find(t => t.id === link.id);
-        return edited
-          ? [
-              {
-                ...task,
-                text: edited.text,
-                dueDay: edited.dueDay,
-                isDone: edited.isDone,
-                order: edited.order,
-              },
-            ]
-          : [];
-      }),
-    };
-  });
+  return folders.map(folder =>
+    folder.id === folderId
+      ? { ...folder, tasks: update(folder.tasks) }
+      : folder,
+  );
 }

@@ -1,4 +1,7 @@
+export type TaskType = 'normal' | 'daily';
 export interface TaskItem {
+  taskType?: TaskType;
+  overdueDays?: string[];
   id: string;
   text: string;
   isDone: boolean;

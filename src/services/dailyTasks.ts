@@ -5,11 +5,17 @@ import { dateKey, readDate } from './tracking';
 export function resetDailyTasks(folders: Folder[], day: string): Folder[] {
   let changed = false;
   const result = folders.map(folder => {
-    if (folder.type !== 'daily') {
+    if (folder.id === 'overdue') {
       return folder;
     }
     let folderChanged = false;
     const tasks = folder.tasks.map(task => {
+      if (
+        (task.taskType ?? (folder.type === 'daily' ? 'daily' : 'normal')) !==
+        'daily'
+      ) {
+        return task;
+      }
       const start = task.dailyDate ?? dateKey(new Date(task.createdAt));
       if (
         start > day ||

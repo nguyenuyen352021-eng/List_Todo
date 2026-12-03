@@ -324,8 +324,8 @@ export function TrackingFolderScreen({
         <TaskFormModal
           hideDueDay
           onClose={() => setAddingDay(null)}
-          onSave={text => {
-            addTask(folder.id, text, null, addingDay);
+          onSave={(text, dueDay, taskType) => {
+            addTask(folder.id, text, null, addingDay, undefined, taskType);
             setAddingDay(null);
           }}
         />
@@ -335,8 +335,15 @@ export function TrackingFolderScreen({
           hideDueDay
           task={editing}
           onClose={() => setEditing(null)}
-          onSave={text => {
-            editTask(folder.id, editing.id, text);
+          onSave={(text, dueDay, taskType) => {
+            editTask(
+              folder.id,
+              editing.id,
+              text,
+              undefined,
+              undefined,
+              taskType,
+            );
             setEditing(null);
           }}
         >

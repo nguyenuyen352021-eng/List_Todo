@@ -16,7 +16,13 @@ import React, {
 } from 'react';
 import { AppState } from 'react-native';
 import { moveTrackingTask } from '../services/tracking';
-import { DateTracker, Folder, FolderInput, TaskItem } from '../types/task';
+import {
+  DateTracker,
+  Folder,
+  FolderInput,
+  TaskItem,
+  TaskType,
+} from '../types/task';
 import {
   dailyReset,
   loadData,
@@ -230,20 +236,18 @@ function useTaskState() {
       dueDay: string | null = null,
       trackingDay?: number,
       plannedDay?: string,
+      taskType: TaskType = 'normal',
     ) =>
       updateTasks(folderId, ts => [
         ...ts,
         {
           id: uid(),
+          taskType,
           text: text.trim(),
           trackingDay,
           plannedDay:
             folderId === PLANNED_ID ? plannedDay ?? localDay() : undefined,
-          dailyDate:
-            current.current.folders.find(f => f.id === folderId)?.type ===
-            'daily'
-              ? localDay()
-              : undefined,
+          dailyDate: taskType === 'daily' ? localDay() : undefined,
           dueDay,
           isDone: false,
           order: Math.max(-1, ...ts.map(t => t.order)) + 1,
@@ -256,6 +260,7 @@ function useTaskState() {
       text: string,
       dueDay?: string | null,
       plannedDay?: string,
+      taskType: TaskType = 'normal',
     ) =>
       updateTasks(folderId, ts =>
         ts.map(t =>
@@ -263,6 +268,18 @@ function useTaskState() {
             ? {
                 ...t,
                 text: text.trim(),
+                taskType,
+                ...(taskType !==
+                (t.taskType ??
+                  (current.current.folders.find(f => f.id === folderId)
+                    ?.type === 'daily'
+                    ? 'daily'
+                    : 'normal'))
+                  ? {
+                      dailyDate: taskType === 'daily' ? localDay() : undefined,
+                      missedDays: undefined,
+                    }
+                  : {}),
                 ...(dueDay !== undefined ? { dueDay } : {}),
                 ...(folderId === PLANNED_ID && plannedDay !== undefined
                   ? {

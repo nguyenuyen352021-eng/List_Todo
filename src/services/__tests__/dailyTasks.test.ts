@@ -46,24 +46,44 @@ test('creation day is not overdue and migration does not count earlier days', ()
     reconcileOverdue(updated, '2026-12-02').find(f => f.id === 'overdue'),
   ).toBeUndefined();
 });
-test('missed history appears once in overdue and persists after completion today', () => {
+test('each missed day creates an independent copy and deletion does not recreate it', () => {
   let folders = reconcileOverdue(
     resetDailyTasks([daily()], '2026-12-04'),
     '2026-12-04',
   );
-  expect(folders.find(f => f.id === 'overdue')?.tasks[0].missedDays).toEqual([
-    '2026-12-02',
-    '2026-12-03',
-  ]);
+  const copies = folders.find(f => f.id === 'overdue')!.tasks;
+  expect(copies).toHaveLength(2);
+  expect(copies.map(t => t.dueDay)).toEqual(['2026-12-02', '2026-12-03']);
+  expect(new Set(copies.map(t => t.id)).size).toBe(2);
   folders = updateFolderTasks(folders, 'overdue', tasks =>
-    tasks.map(task => ({ ...task, isDone: true })),
+    tasks.map(t => ({ ...t, text: 'Edited', isDone: true })),
   );
+  expect(folders[0].tasks[0]).toMatchObject({
+    text: 'Exercise',
+    isDone: false,
+  });
+  folders = updateFolderTasks(folders, 'overdue', () => []);
   folders = reconcileOverdue(folders, '2026-12-04');
-  expect(folders.find(f => f.id === 'daily')?.tasks[0].isDone).toBe(true);
-  expect(folders.find(f => f.id === 'overdue')?.tasks).toHaveLength(1);
-  expect(resetDailyTasks(folders, '2026-12-05')[0].tasks[0].missedDays).toEqual(
-    ['2026-12-02', '2026-12-03'],
+  expect(folders[0].tasks).toHaveLength(1);
+  expect(folders.find(f => f.id === 'overdue')!.tasks).toEqual([]);
+  folders = reconcileOverdue(
+    resetDailyTasks(folders, '2026-12-05'),
+    '2026-12-05',
   );
+  expect(
+    folders.find(f => f.id === 'overdue')!.tasks.map(t => t.dueDay),
+  ).toEqual(['2026-12-04']);
+});
+test('task type overrides folder type and daily tasks reset in normal folders', () => {
+  const folder = daily(true);
+  folder.type = 'default';
+  folder.tasks[0].taskType = 'daily';
+  expect(resetDailyTasks([folder], '2026-12-03')[0].tasks[0].isDone).toBe(
+    false,
+  );
+  folder.type = 'daily';
+  folder.tasks[0].taskType = 'normal';
+  expect(resetDailyTasks([folder], '2026-12-03')[0].tasks[0].isDone).toBe(true);
 });
 test('normal folders and future dates remain unchanged', () => {
   const original = daily();

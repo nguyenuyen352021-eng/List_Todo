@@ -1,4 +1,6 @@
-Trong app sẽ có 3 thư mục cố định, nhưng không thể xoá: My Day, Task quá hạn, Planned.
-Thư mục Planned sẽ có ô cho chọn ngày để thực hiện task đó: có các options như yesterday, today, tomorrow, chọn ngày bất kì.
-Khi đổi option thì nó sẽ hiển thị các task của option đó, nếu tạo thì là tạo task cho ngày của option đó.
-Các task trong planned vào ngày mới sẽ được add vào my day nếu task đó có ngày thực thi = với current day.
+Nó có 2 dạng là task bình thường và task daily.
+
+- Thực hiện thêm loại cho task, khi tạo mới hay chỉnh sửa thêm input cho user chọn task. Mặc định là task bình thường
+- Nếu là daily task thì cũng có nguyên tắc: Quá hạn ngày nào thì add task đó vào thưc mục task quá hạn. Uncheck mỗi ngày.
+  Khi thêm 1 một task vào thư mục task quá hạn thì giống như tạo một task hoàn toàn mới, được copy từ task ban đầu.
+- Khi xoá task trong task quá hạn thì nó không xoá đi task đó trong thư mục gốc của nó

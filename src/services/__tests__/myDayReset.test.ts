@@ -107,8 +107,8 @@ test.each(['default', 'daily'] as const)(
     const overdue = updated.folders.find(f => f.id === 'overdue')!;
     expect(overdue.tasks).toHaveLength(1);
     expect(overdue.tasks[0]).toMatchObject({
-      sourceFolderId: 'source',
-      sourceTaskId: 'original',
+      sourceFolderId: null,
+      sourceTaskId: undefined,
       missedDays: ['2026-12-02'],
     });
     expect(

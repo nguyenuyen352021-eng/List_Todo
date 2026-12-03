@@ -66,6 +66,9 @@ export function dailyReset(
         ? {
             ...folder,
             tasks: folder.tasks.flatMap(task => {
+              if (task.taskType === 'daily') {
+                return [task];
+              }
               if (task.isDone) {
                 return task.sourceFolderId &&
                   dailyFolderIds.has(task.sourceFolderId)

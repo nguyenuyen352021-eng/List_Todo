@@ -625,13 +625,14 @@ function DefaultFolderDetailScreen({
       {creatingTask && (
         <TaskFormModal
           onClose={() => setCreatingTask(false)}
-          onSave={(text, dueDay) => {
+          onSave={(text, dueDay, taskType) => {
             addTask(
               id,
               text,
               dueDay,
               undefined,
               isPlanned ? selectedDay : undefined,
+              taskType,
             );
             setCreatingTask(false);
           }}
@@ -660,14 +661,16 @@ function DefaultFolderDetailScreen({
       {editingTask && (
         <TaskFormModal
           task={editingTask}
+          defaultTaskType={folder.type === 'daily' ? 'daily' : 'normal'}
           onClose={() => setEditingTask(null)}
-          onSave={(text, dueDay) => {
+          onSave={(text, dueDay, taskType) => {
             editTask(
               id,
               editingTask.id,
               text,
               dueDay,
               isPlanned ? editingPlannedDay : undefined,
+              taskType,
             );
             setEditingTask(null);
           }}
