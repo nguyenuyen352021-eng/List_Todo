@@ -294,6 +294,10 @@ function DefaultFolderDetailScreen({
                 </Text>
               </View>
               <Text style={{ color: theme.muted, marginTop: 5, fontSize: 14 }}>
+                {(t.taskType ??
+                  (folder.type === 'daily' ? 'daily' : 'normal')) === 'daily'
+                  ? 'daily · '
+                  : ''}
                 {source?.name ??
                   (folder.isDefaultMyDay ? 'My Day' : folder.name)}
               </Text>

@@ -292,6 +292,11 @@ export function TrackingFolderScreen({
                           >
                             {taskIndex + 1}. {task.text}
                           </Text>
+                          {task.taskType === 'daily' && (
+                            <Text style={styles.muted}>
+                              daily · {folder.name}
+                            </Text>
+                          )}
                         </Pressable>
                       </>
                     )}
