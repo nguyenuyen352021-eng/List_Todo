@@ -1,3 +1,4 @@
+import { addPlannedToMyDay, ensureSystemFolders } from './planned';
 import { resetDailyTasks } from './dailyTasks';
 import { dateKey, readDate, resetTracking } from './tracking';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -89,18 +90,24 @@ export function dailyReset(
   folders = reconcileOverdue(folders, day);
   folders = resetDailyTasks(resetTracking(folders, day), day);
   if (!tracker) {
-    return { folders, tracker: { yesterday: day, today: day } };
+    return {
+      folders: addPlannedToMyDay(folders, day),
+      tracker: { yesterday: day, today: day },
+    };
   }
   if (day <= tracker.today) {
-    return { folders, tracker };
+    return { folders: addPlannedToMyDay(folders, day), tracker };
   }
   return {
-    folders: reconcileOverdue(
-      folders.map(f =>
-        f.isDefaultMyDay ||
-        (f.type !== 'tracking' && f.type !== 'daily' && f.autoResetDaily)
-          ? { ...f, tasks: f.tasks.map(t => ({ ...t, isDone: false })) }
-          : f,
+    folders: addPlannedToMyDay(
+      reconcileOverdue(
+        folders.map(f =>
+          f.isDefaultMyDay ||
+          (f.type !== 'tracking' && f.type !== 'daily' && f.autoResetDaily)
+            ? { ...f, tasks: f.tasks.map(t => ({ ...t, isDone: false })) }
+            : f,
+        ),
+        day,
       ),
       day,
     ),
@@ -133,7 +140,7 @@ export async function loadData() {
     };
   }
   const result = dailyReset(
-    folders,
+    ensureSystemFolders(folders),
     entries[DATE_KEY] ? JSON.parse(entries[DATE_KEY]) : null,
   );
   return { ...result, folders: reconcileOverdue(result.folders, localDay()) };

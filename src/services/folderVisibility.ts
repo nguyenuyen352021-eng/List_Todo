@@ -1,12 +1,12 @@
+import { isSystemFolder } from './planned';
 import { Folder } from '../types/task';
 import { OVERDUE_ID } from './overdue';
 
 export const isEmptyOverdue = (folder: Folder) =>
   folder.id === OVERDUE_ID && folder.tasks.length === 0;
 export const isFolderVisible = (folder: Folder) =>
-  !folder.isHidden && (!isEmptyOverdue(folder) || !!folder.showWhenEmpty);
-export const canDeleteFolder = (folder: Folder) =>
-  !folder.isDefaultMyDay && folder.id !== OVERDUE_ID;
+  isSystemFolder(folder) || !folder.isHidden;
+export const canDeleteFolder = (folder: Folder) => !isSystemFolder(folder);
 export function updateFoldersSelection(
   folders: Folder[],
   ids: string[],
@@ -19,7 +19,7 @@ export function updateFoldersSelection(
     );
   }
   return folders.map(folder =>
-    selected.has(folder.id)
+    selected.has(folder.id) && !isSystemFolder(folder)
       ? {
           ...folder,
           isHidden: action === 'hide',

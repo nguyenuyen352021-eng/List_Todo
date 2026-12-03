@@ -163,7 +163,7 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
         )}
         <Text style={[styles.muted, screenStyles.dragHint]}>
           {selecting
-            ? 'Chọn thư mục để ẩn hoặc xóa. My Day và Task quá hạn không thể xóa.'
+            ? 'Chọn thư mục để ẩn hoặc xóa. My Day, Task quá hạn và Planned không thể xóa.'
             : 'Nhấn giữ thư mục rồi kéo lên/xuống để sắp xếp.'}
         </Text>
         <View>

@@ -11,9 +11,9 @@ const folder = (id: string): Folder => ({
   autoResetDaily: false,
   tasks: [],
 });
-test('empty overdue automatically hides and reappears when it receives tasks', () => {
+test('fixed overdue remains visible with or without tasks', () => {
   const overdue = folder('overdue');
-  expect(isFolderVisible(overdue)).toBe(false);
+  expect(isFolderVisible(overdue)).toBe(true);
   const source = folder('source');
   source.tasks = [
     {
@@ -35,7 +35,7 @@ test('empty overdue automatically hides and reappears when it receives tasks', (
         f => f.id === 'overdue',
       )!,
     ),
-  ).toBe(false);
+  ).toBe(true);
 });
 test('bulk hiding persists without deleting data or changing order and can be reversed', () => {
   const folders = [folder('a'), folder('b'), folder('c')].map(
@@ -55,16 +55,19 @@ test('bulk deletion removes selected user folders and protects system folders', 
   const folders = [
     folder('my-day'),
     folder('overdue'),
+    folder('planned'),
     folder('a'),
     folder('b'),
   ];
   expect(
-    updateFoldersSelection(folders, ['my-day', 'overdue', 'a'], 'delete').map(
-      f => f.id,
-    ),
-  ).toEqual(['my-day', 'overdue', 'b']);
+    updateFoldersSelection(
+      folders,
+      ['my-day', 'overdue', 'planned', 'a'],
+      'delete',
+    ).map(f => f.id),
+  ).toEqual(['my-day', 'overdue', 'planned', 'b']);
 });
-test('manual overdue hiding survives reconciliation even when tasks exist', () => {
+test('fixed overdue cannot be hidden even when tasks exist', () => {
   const source = folder('source');
   source.tasks = [
     {
@@ -79,7 +82,7 @@ test('manual overdue hiding survives reconciliation even when tasks exist', () =
   const folders = reconcileOverdue([source], '2026-12-02');
   const hidden = updateFoldersSelection(folders, ['overdue'], 'hide');
   const updated = reconcileOverdue(hidden, '2026-12-03');
-  expect(isFolderVisible(updated.find(f => f.id === 'overdue')!)).toBe(false);
+  expect(isFolderVisible(updated.find(f => f.id === 'overdue')!)).toBe(true);
   expect(
     isFolderVisible(
       updateFoldersSelection(updated, ['overdue'], 'show').find(
@@ -89,9 +92,9 @@ test('manual overdue hiding survives reconciliation even when tasks exist', () =
   ).toBe(true);
 });
 
-test('manually showing empty overdue overrides automatic hiding and persists', () => {
+test('fixed overdue stays visible across show and hide actions', () => {
   const folders = [folder('overdue')];
-  expect(isFolderVisible(folders[0])).toBe(false);
+  expect(isFolderVisible(folders[0])).toBe(true);
   const shown: Folder[] = JSON.parse(
     JSON.stringify(updateFoldersSelection(folders, ['overdue'], 'show')),
   );
@@ -99,7 +102,7 @@ test('manually showing empty overdue overrides automatic hiding and persists', (
   const refreshed = reconcileOverdue(shown, '2026-12-03');
   expect(isFolderVisible(refreshed.find(f => f.id === 'overdue')!)).toBe(true);
   const hidden = updateFoldersSelection(refreshed, ['overdue'], 'hide');
-  expect(isFolderVisible(hidden.find(f => f.id === 'overdue')!)).toBe(false);
+  expect(isFolderVisible(hidden.find(f => f.id === 'overdue')!)).toBe(true);
   expect(
     isFolderVisible(
       updateFoldersSelection(hidden, ['overdue'], 'show').find(
@@ -107,4 +110,19 @@ test('manually showing empty overdue overrides automatic hiding and persists', (
       )!,
     ),
   ).toBe(true);
+});
+
+test('all fixed folders remain visible even with legacy hidden settings', () => {
+  const fixed = ['my-day', 'overdue', 'planned'].map(id => ({
+    ...folder(id),
+    isHidden: true,
+  }));
+  expect(fixed.every(isFolderVisible)).toBe(true);
+  expect(
+    updateFoldersSelection(
+      fixed,
+      fixed.map(f => f.id),
+      'delete',
+    ),
+  ).toHaveLength(3);
 });

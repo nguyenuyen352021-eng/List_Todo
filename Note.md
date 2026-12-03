@@ -1,4 +1,4 @@
-Thêm một loại task nữa là daily task
-
-- Khi tạo mới thư mục cho chọn thêm 1 loại nữa là thư mục daily task, các task tạo ra trong thư mục này là daily task.
-- Daily task thì mỗi ngày điều phải được check (hoàn thành), nếu có ngày nào đó không check thì bạn thêm task này vào thư mục task quá hạn. Với label bạn đã không thực hiện task này vào ngày a,b,c.
+Trong app sẽ có 3 thư mục cố định, nhưng không thể xoá: My Day, Task quá hạn, Planned.
+Thư mục Planned sẽ có ô cho chọn ngày để thực hiện task đó: có các options như yesterday, today, tomorrow, chọn ngày bất kì.
+Khi đổi option thì nó sẽ hiển thị các task của option đó, nếu tạo thì là tạo task cho ngày của option đó.
+Các task trong planned vào ngày mới sẽ được add vào my day nếu task đó có ngày thực thi = với current day.

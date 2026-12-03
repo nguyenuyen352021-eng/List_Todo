@@ -1,3 +1,6 @@
+import { PLANNED_ID, isSystemFolder } from '../services/planned';
+import { dateKey, readDate } from '../services/tracking';
+import { DueDayPicker } from '../components/DueDayPicker';
 import React, { useRef, useState } from 'react';
 import {
   Alert,
@@ -69,6 +72,19 @@ function DefaultFolderDetailScreen({
     updateSelectedTasks,
   } = useTasks();
   const folder = folders.find(f => f.id === id)!;
+  const isPlanned = id === PLANNED_ID;
+  const [dayOption, setDayOption] = useState<
+    'yesterday' | 'today' | 'tomorrow' | 'custom'
+  >('today');
+  const [customDay, setCustomDay] = useState(localDay());
+  const relativeDate = readDate(localDay());
+  relativeDate.setDate(
+    relativeDate.getDate() +
+      (dayOption === 'yesterday' ? -1 : dayOption === 'tomorrow' ? 1 : 0),
+  );
+  const selectedDay =
+    dayOption === 'custom' ? customDay : dateKey(relativeDate);
+  const [editingPlannedDay, setEditingPlannedDay] = useState(localDay());
   const [creatingTask, setCreatingTask] = useState(false);
   const [importing, setImporting] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -97,7 +113,9 @@ function DefaultFolderDetailScreen({
     useState<ReturnType<typeof dragPlacement>>(null);
   const [showDone, setShowDone] = useState(true);
   const tasks = sortedTasks(
-    folder.tasks,
+    isPlanned
+      ? folder.tasks.filter(task => task.plannedDay === selectedDay)
+      : folder.tasks,
     folder.isDefaultMyDay ? folders : undefined,
   );
   const active = tasks.filter(t => !t.isDone);
@@ -237,6 +255,7 @@ function DefaultFolderDetailScreen({
                 if (selecting) {
                   toggleSelection(t.id);
                 } else {
+                  setEditingPlannedDay(t.plannedDay ?? selectedDay);
                   setEditingTask(t);
                 }
               }}
@@ -274,6 +293,11 @@ function DefaultFolderDetailScreen({
                 {source?.name ??
                   (folder.isDefaultMyDay ? 'My Day' : folder.name)}
               </Text>
+              {!!t.plannedDay && !isPlanned && (
+                <Text style={styles.muted}>
+                  Ngày thực hiện: {formatDueDay(t.plannedDay)}
+                </Text>
+              )}
               {!!t.dueDay && (
                 <View style={[styles.row, { marginTop: 6 }]}>
                   <CalendarDays size={16} color={theme.accent} />
@@ -370,6 +394,44 @@ function DefaultFolderDetailScreen({
               </IconButton>
             </View>
           </View>
+          {isPlanned && (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.text}>Ngày thực hiện</Text>
+              <View style={[styles.row, { flexWrap: 'wrap' }]}>
+                {(
+                  [
+                    ['yesterday', 'Yesterday'],
+                    ['today', 'Today'],
+                    ['tomorrow', 'Tomorrow'],
+                    ['custom', 'Chọn ngày bất kỳ'],
+                  ] as const
+                ).map(([option, label]) => (
+                  <Button
+                    key={option}
+                    label={label}
+                    variant={dayOption === option ? 'primary' : 'secondary'}
+                    onPress={() => {
+                      setDayOption(option);
+                      finishSelection();
+                    }}
+                  />
+                ))}
+              </View>
+              {dayOption === 'custom' && (
+                <DueDayPicker
+                  label="Ngày thực hiện"
+                  value={customDay}
+                  onChange={day => {
+                    setCustomDay(day);
+                    finishSelection();
+                  }}
+                />
+              )}
+              <Text style={styles.muted}>
+                Ngày thực hiện: {formatDueDay(selectedDay)}
+              </Text>
+            </View>
+          )}
           {folder.type === 'daily' && (
             <Text style={styles.muted}>
               Hoàn thành mỗi ngày. Tự bỏ check khi sang ngày mới; ngày bỏ lỡ
@@ -378,7 +440,10 @@ function DefaultFolderDetailScreen({
           )}
           <View style={screenStyles.headerSummary}>
             <Text style={[screenStyles.summaryText, screenStyles.summaryDate]}>
-              {new Date().toLocaleDateString('vi-VN', {
+              {(isPlanned
+                ? readDate(selectedDay)
+                : new Date()
+              ).toLocaleDateString('vi-VN', {
                 weekday: 'long',
                 day: 'numeric',
                 month: 'long',
@@ -549,10 +614,22 @@ function DefaultFolderDetailScreen({
         <TaskFormModal
           onClose={() => setCreatingTask(false)}
           onSave={(text, dueDay) => {
-            addTask(id, text, dueDay);
+            addTask(
+              id,
+              text,
+              dueDay,
+              undefined,
+              isPlanned ? selectedDay : undefined,
+            );
             setCreatingTask(false);
           }}
-        />
+        >
+          {isPlanned && (
+            <Text style={styles.text}>
+              Ngày thực hiện: {formatDueDay(selectedDay)}
+            </Text>
+          )}
+        </TaskFormModal>
       )}
       {importing && <AddFromOtherModal onClose={() => setImporting(false)} />}
       {editingFolder && (
@@ -573,10 +650,26 @@ function DefaultFolderDetailScreen({
           task={editingTask}
           onClose={() => setEditingTask(null)}
           onSave={(text, dueDay) => {
-            editTask(id, editingTask.id, text, dueDay);
+            editTask(
+              id,
+              editingTask.id,
+              text,
+              dueDay,
+              isPlanned ? editingPlannedDay : undefined,
+            );
             setEditingTask(null);
           }}
         >
+          {isPlanned && (
+            <>
+              <Text style={styles.text}>Ngày thực hiện</Text>
+              <DueDayPicker
+                label="Ngày thực hiện"
+                value={editingPlannedDay}
+                onChange={setEditingPlannedDay}
+              />
+            </>
+          )}
           {id !== OVERDUE_ID && (
             <Button
               label="Di chuyển tới thư mục"
@@ -625,14 +718,30 @@ function DefaultFolderDetailScreen({
             <Button
               label="Hoàn thành tất cả"
               onPress={() => {
-                bulk(id, 'done');
+                if (isPlanned) {
+                  updateSelectedTasks(
+                    id,
+                    tasks.map(t => t.id),
+                    { type: 'completion', isDone: true },
+                  );
+                } else {
+                  bulk(id, 'done');
+                }
                 setMenu(false);
               }}
             />
             <Button
               label="Bỏ tích tất cả"
               onPress={() => {
-                bulk(id, 'reset');
+                if (isPlanned) {
+                  updateSelectedTasks(
+                    id,
+                    tasks.map(t => t.id),
+                    { type: 'completion', isDone: false },
+                  );
+                } else {
+                  bulk(id, 'reset');
+                }
                 setMenu(false);
               }}
             />
@@ -642,10 +751,18 @@ function DefaultFolderDetailScreen({
               disabled={!done.length}
               onPress={() => {
                 setMenu(false);
-                confirm('Xóa các mục đã xong?', () => bulk(id, 'delete'));
+                confirm('Xóa các mục đã xong?', () =>
+                  isPlanned
+                    ? updateSelectedTasks(
+                        id,
+                        done.map(t => t.id),
+                        { type: 'delete' },
+                      )
+                    : bulk(id, 'delete'),
+                );
               }}
             />
-            {!folder.isDefaultMyDay && id !== OVERDUE_ID && (
+            {!isSystemFolder(folder) && (
               <>
                 <Button
                   label="Sửa thư mục"

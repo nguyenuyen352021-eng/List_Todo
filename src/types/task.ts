@@ -8,6 +8,8 @@ export interface TaskItem {
   createdAt: number;
   dueDay?: string | null;
   trackingDay?: number;
+  plannedDay?: string;
+  plannedAddedDay?: string;
   dailyDate?: string;
   missedDays?: string[];
 }
