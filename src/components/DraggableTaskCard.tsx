@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   PanResponder,
+  Pressable,
+  Text,
   StyleSheet,
   StyleProp,
   ViewStyle,
@@ -10,6 +12,7 @@ import { styles, theme } from './ui';
 
 export function DraggableTaskCard({
   disabled,
+  onDelete,
   onDraggingChange,
   onDrop,
   onDragMove,
@@ -19,6 +22,7 @@ export function DraggableTaskCard({
   style,
 }: {
   style?: StyleProp<ViewStyle>;
+  onDelete?: () => void;
   disabled: boolean;
   onDraggingChange: (dragging: boolean) => void;
   onDrop: (offset: number) => void;
@@ -28,6 +32,19 @@ export function DraggableTaskCard({
   children: (beginDrag: () => void) => React.ReactNode;
 }) {
   const offset = useRef(new Animated.Value(0)).current;
+  const horizontal = useRef(new Animated.Value(0)).current;
+  const opened = useRef(false);
+  const swipeStart = useRef(0);
+  const latestDelete = useRef(onDelete);
+  latestDelete.current = onDelete;
+  const settleSwipe = (open: boolean) => {
+    opened.current = open;
+    Animated.spring(horizontal, {
+      toValue: open ? -88 : 0,
+      useNativeDriver: true,
+      bounciness: 0,
+    }).start();
+  };
   const active = useRef(false);
   const captured = useRef(false);
   const [dragging, setDragging] = useState(false);
@@ -48,16 +65,36 @@ export function DraggableTaskCard({
   };
   const handlers = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponderCapture: () => active.current,
+      onMoveShouldSetPanResponderCapture: (_event, gesture) =>
+        active.current ||
+        (!!latestDelete.current &&
+          Math.abs(gesture.dx) > 12 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5),
       onPanResponderGrant: () => {
         captured.current = true;
+        swipeStart.current = opened.current ? -88 : 0;
       },
       onPanResponderMove: (_event, gesture) => {
+        if (!active.current) {
+          horizontal.setValue(
+            Math.max(-88, Math.min(0, swipeStart.current + gesture.dx)),
+          );
+          return;
+        }
         offset.setValue(gesture.dy);
         latest.current.onDragMove(gesture.dy);
       },
-      onPanResponderRelease: (_event, gesture) => finish(gesture.dy),
-      onPanResponderTerminate: () => finish(),
+      onPanResponderRelease: (_event, gesture) => {
+        if (active.current) {
+          finish(gesture.dy);
+        } else {
+          settleSwipe(swipeStart.current + gesture.dx < -44);
+        }
+      },
+      onPanResponderTerminate: () => {
+        finish();
+        settleSwipe(false);
+      },
       onPanResponderTerminationRequest: () => !active.current,
       onShouldBlockNativeResponder: () => active.current,
     }),
@@ -82,26 +119,76 @@ export function DraggableTaskCard({
         onMeasure(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
       }
       style={[
-        styles.card,
-        styles.row,
-        cardStyles.card,
-        style,
         dragging && cardStyles.dragging,
         { transform: [{ translateY: dragging ? offset : previewOffset }] },
       ]}
     >
-      {children(() => {
-        if (latest.current.disabled) {
-          return;
-        }
-        active.current = true;
-        setDragging(true);
-        latest.current.onDraggingChange(true);
-      })}
+      {onDelete && (
+        <Animated.View
+          style={[
+            cardStyles.deleteUnderlay,
+            {
+              opacity: horizontal.interpolate({
+                inputRange: [-88, 0],
+                outputRange: [1, 0],
+                extrapolate: 'clamp',
+              }),
+            },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Xóa task"
+            onPress={onDelete}
+            disabled={dragging}
+            style={cardStyles.deleteButton}
+          >
+            <Text style={cardStyles.deleteText}>Xóa</Text>
+          </Pressable>
+        </Animated.View>
+      )}
+      <Animated.View
+        style={[
+          styles.card,
+          styles.row,
+          cardStyles.card,
+          style,
+          dragging && cardStyles.dragging,
+          { transform: [{ translateX: horizontal }] },
+        ]}
+      >
+        {children(() => {
+          if (latest.current.disabled) {
+            return;
+          }
+          settleSwipe(false);
+          active.current = true;
+          setDragging(true);
+          latest.current.onDraggingChange(true);
+        })}
+      </Animated.View>
     </Animated.View>
   );
 }
 const cardStyles = StyleSheet.create({
+  deleteUnderlay: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'flex-end',
+    paddingBottom: 10,
+  },
+  deleteButton: {
+    width: 88,
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.danger,
+    borderRadius: 15,
+  },
+  deleteText: { color: '#FFFFFF', fontWeight: '700' },
   card: { minHeight: 88, borderWidth: 2 },
   dragging: {
     zIndex: 100,

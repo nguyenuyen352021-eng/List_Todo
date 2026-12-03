@@ -154,12 +154,13 @@ function DefaultFolderDetailScreen({
       { text: 'Hủy', style: 'cancel' },
       { text: 'Xóa', style: 'destructive', onPress: action },
     ]);
-  const renderTask = (t: TaskItem) => {
+  const renderTask = (t: TaskItem, index: number) => {
     const source = folders.find(f => f.id === t.sourceFolderId);
     const expired = isOverdue(t, localDay());
     return (
       <DraggableTaskCard
         key={t.id}
+        onDelete={selecting ? undefined : () => deleteTask(id, t.id)}
         disabled={selecting || t.isDone}
         onDraggingChange={isDragging => {
           setDragging(isDragging);
@@ -266,7 +267,7 @@ function DefaultFolderDetailScreen({
                     textDecorationLine: t.isDone ? 'line-through' : 'none',
                   }}
                 >
-                  {t.text}
+                  {index + 1}. {t.text}
                 </Text>
               </View>
               <Text style={{ color: theme.muted, marginTop: 5, fontSize: 14 }}>
@@ -470,7 +471,10 @@ function DefaultFolderDetailScreen({
                 Đã hoàn thành · {done.length}
               </Text>
             </Pressable>
-            {showDone && done.map(renderTask)}
+            {showDone &&
+              done.map((task, index) =>
+                renderTask(task, active.length + index),
+              )}
           </>
         )}
       </ScrollView>

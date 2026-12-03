@@ -211,9 +211,10 @@ export function TrackingFolderScreen({
               {folder.tasks
                 .filter(task => task.trackingDay === index)
                 .sort((a, b) => a.order - b.order)
-                .map(task => (
+                .map((task, taskIndex) => (
                   <DraggableTaskCard
                     key={task.id}
+                    onDelete={() => deleteTask(folder.id, task.id)}
                     disabled={ended}
                     onDraggingChange={active => {
                       setDragging(active);
@@ -278,7 +279,7 @@ export function TrackingFolderScreen({
                               },
                             ]}
                           >
-                            {task.text}
+                            {taskIndex + 1}. {task.text}
                           </Text>
                         </Pressable>
                       </>

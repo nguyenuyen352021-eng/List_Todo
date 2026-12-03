@@ -54,6 +54,26 @@ export function dailyReset(
   tracker: DateTracker | null,
   day = localDay(),
 ) {
+  if (tracker && day > tracker.today) {
+    const dailyFolderIds = new Set(
+      folders
+        .filter(folder => folder.type === 'daily')
+        .map(folder => folder.id),
+    );
+    folders = folders.map(folder =>
+      folder.isDefaultMyDay
+        ? {
+            ...folder,
+            tasks: folder.tasks.filter(
+              task =>
+                !task.isDone ||
+                (!!task.sourceFolderId &&
+                  dailyFolderIds.has(task.sourceFolderId)),
+            ),
+          }
+        : folder,
+    );
+  }
   folders = resetDailyTasks(resetTracking(folders, day), day);
   if (!tracker) {
     return { folders, tracker: { yesterday: day, today: day } };
