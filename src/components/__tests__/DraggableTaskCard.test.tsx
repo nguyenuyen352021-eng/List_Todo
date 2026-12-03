@@ -1,0 +1,65 @@
+import React from 'react';
+import { Animated, PanResponder, PanResponderCallbacks } from 'react-native';
+import { act, create } from 'react-test-renderer';
+import { DraggableTaskCard } from '../DraggableTaskCard';
+
+describe('task swipe', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('keeps the swipe responder and leaves delete open after release or cancellation', () => {
+    let handlers: PanResponderCallbacks = {};
+    const originalCreate = PanResponder.create;
+    jest.spyOn(PanResponder, 'create').mockImplementation(config => {
+      handlers = config;
+      return originalCreate(config);
+    });
+    const spring = jest.spyOn(Animated, 'spring');
+    const stop = jest.spyOn(Animated.Value.prototype, 'stopAnimation');
+    const onDraggingChange = jest.fn();
+    let beginDrag = () => {};
+    let tree: ReturnType<typeof create>;
+    act(() => {
+      tree = create(
+        <DraggableTaskCard
+          disabled={false}
+          onDelete={jest.fn()}
+          onDraggingChange={onDraggingChange}
+          onDrop={jest.fn()}
+          onDragMove={jest.fn()}
+          onMeasure={jest.fn()}
+        >
+          {begin => {
+            beginDrag = begin;
+            return null;
+          }}
+        </DraggableTaskCard>,
+      );
+    });
+    const event = {} as Parameters<NonNullable<typeof handlers.onPanResponderGrant>>[0];
+    const gesture = { dx: -70, dy: 2 } as Parameters<NonNullable<typeof handlers.onPanResponderMove>>[1];
+    act(() => {
+      handlers.onPanResponderGrant!(event, gesture);
+      handlers.onPanResponderMove!(event, gesture);
+      beginDrag();
+    });
+    expect(stop).toHaveBeenCalled();
+    expect(onDraggingChange).not.toHaveBeenCalled();
+    expect(handlers.onPanResponderTerminationRequest!(event, gesture)).toBe(false);
+    expect(handlers.onShouldBlockNativeResponder!(event, gesture)).toBe(true);
+    act(() => {
+      handlers.onPanResponderRelease!(event, gesture);
+    });
+    expect(spring).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ toValue: -88 }),
+    );
+    act(() => {
+      handlers.onPanResponderTerminate!(event, gesture);
+    });
+    expect(spring).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ toValue: -88 }),
+    );
+    act(() => tree!.unmount());
+  });
+});

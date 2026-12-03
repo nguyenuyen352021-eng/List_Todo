@@ -33,12 +33,13 @@ export function DraggableTaskCard({
 }) {
   const offset = useRef(new Animated.Value(0)).current;
   const horizontal = useRef(new Animated.Value(0)).current;
-  const opened = useRef(false);
   const swipeStart = useRef(0);
+  const swiping = useRef(false);
+  const swipePosition = useRef(0);
   const latestDelete = useRef(onDelete);
   latestDelete.current = onDelete;
   const settleSwipe = (open: boolean) => {
-    opened.current = open;
+    swipePosition.current = open ? -88 : 0;
     Animated.spring(horizontal, {
       toValue: open ? -88 : 0,
       useNativeDriver: true,
@@ -72,19 +73,27 @@ export function DraggableTaskCard({
           Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5),
       onPanResponderGrant: () => {
         captured.current = true;
-        swipeStart.current = opened.current ? -88 : 0;
+        swiping.current = !active.current;
+        swipeStart.current = swipePosition.current;
+        horizontal.stopAnimation(value => {
+          swipeStart.current = value;
+        });
       },
       onPanResponderMove: (_event, gesture) => {
         if (!active.current) {
-          horizontal.setValue(
-            Math.max(-88, Math.min(0, swipeStart.current + gesture.dx)),
+          swipePosition.current = Math.max(
+            -88,
+            Math.min(0, swipeStart.current + gesture.dx),
           );
+          horizontal.setValue(swipePosition.current);
           return;
         }
         offset.setValue(gesture.dy);
         latest.current.onDragMove(gesture.dy);
       },
       onPanResponderRelease: (_event, gesture) => {
+        captured.current = false;
+        swiping.current = false;
         if (active.current) {
           finish(gesture.dy);
         } else {
@@ -92,11 +101,14 @@ export function DraggableTaskCard({
         }
       },
       onPanResponderTerminate: () => {
+        captured.current = false;
+        swiping.current = false;
         finish();
-        settleSwipe(false);
+        settleSwipe(swipePosition.current < -44);
       },
-      onPanResponderTerminationRequest: () => !active.current,
-      onShouldBlockNativeResponder: () => active.current,
+      // Keep the surrounding ScrollView from cancelling a horizontal swipe.
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
     }),
   ).current;
   useEffect(
@@ -158,7 +170,7 @@ export function DraggableTaskCard({
         ]}
       >
         {children(() => {
-          if (latest.current.disabled) {
+          if (latest.current.disabled || swiping.current) {
             return;
           }
           settleSwipe(false);
