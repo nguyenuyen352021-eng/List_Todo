@@ -41,7 +41,7 @@ export function ensureSystemFolders(folders: Folder[]): Folder[] {
       type: 'default',
       isDefaultMyDay: definition.id === 'my-day',
       autoResetDaily: definition.id === 'my-day',
-      isHidden: false,
+      isHidden: saved?.isHidden ?? false,
       showWhenEmpty: true,
       tasks: saved?.tasks ?? [],
     };

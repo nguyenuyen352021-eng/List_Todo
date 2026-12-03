@@ -4,8 +4,7 @@ import { OVERDUE_ID } from './overdue';
 
 export const isEmptyOverdue = (folder: Folder) =>
   folder.id === OVERDUE_ID && folder.tasks.length === 0;
-export const isFolderVisible = (folder: Folder) =>
-  isSystemFolder(folder) || !folder.isHidden;
+export const isFolderVisible = (folder: Folder) => !folder.isHidden;
 export const canDeleteFolder = (folder: Folder) => !isSystemFolder(folder);
 export function updateFoldersSelection(
   folders: Folder[],
@@ -19,7 +18,7 @@ export function updateFoldersSelection(
     );
   }
   return folders.map(folder =>
-    selected.has(folder.id) && !isSystemFolder(folder)
+    selected.has(folder.id)
       ? {
           ...folder,
           isHidden: action === 'hide',

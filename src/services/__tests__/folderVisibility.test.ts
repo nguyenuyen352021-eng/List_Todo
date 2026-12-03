@@ -2,6 +2,7 @@ import { Folder } from '../../types/task';
 import { isFolderVisible, updateFoldersSelection } from '../folderVisibility';
 import { reconcileOverdue } from '../overdue';
 import { sortedFolders } from '../folderOrder';
+import { ensureSystemFolders } from '../planned';
 const folder = (id: string): Folder => ({
   id,
   name: id,
@@ -67,7 +68,7 @@ test('bulk deletion removes selected user folders and protects system folders', 
     ).map(f => f.id),
   ).toEqual(['my-day', 'overdue', 'planned', 'b']);
 });
-test('fixed overdue cannot be hidden even when tasks exist', () => {
+test('overdue stays hidden after reconciliation when tasks exist', () => {
   const source = folder('source');
   source.tasks = [
     {
@@ -82,7 +83,7 @@ test('fixed overdue cannot be hidden even when tasks exist', () => {
   const folders = reconcileOverdue([source], '2026-12-02');
   const hidden = updateFoldersSelection(folders, ['overdue'], 'hide');
   const updated = reconcileOverdue(hidden, '2026-12-03');
-  expect(isFolderVisible(updated.find(f => f.id === 'overdue')!)).toBe(true);
+  expect(isFolderVisible(updated.find(f => f.id === 'overdue')!)).toBe(false);
   expect(
     isFolderVisible(
       updateFoldersSelection(updated, ['overdue'], 'show').find(
@@ -92,7 +93,7 @@ test('fixed overdue cannot be hidden even when tasks exist', () => {
   ).toBe(true);
 });
 
-test('fixed overdue stays visible across show and hide actions', () => {
+test('empty overdue can be shown and hidden', () => {
   const folders = [folder('overdue')];
   expect(isFolderVisible(folders[0])).toBe(true);
   const shown: Folder[] = JSON.parse(
@@ -102,7 +103,7 @@ test('fixed overdue stays visible across show and hide actions', () => {
   const refreshed = reconcileOverdue(shown, '2026-12-03');
   expect(isFolderVisible(refreshed.find(f => f.id === 'overdue')!)).toBe(true);
   const hidden = updateFoldersSelection(refreshed, ['overdue'], 'hide');
-  expect(isFolderVisible(hidden.find(f => f.id === 'overdue')!)).toBe(true);
+  expect(isFolderVisible(hidden.find(f => f.id === 'overdue')!)).toBe(false);
   expect(
     isFolderVisible(
       updateFoldersSelection(hidden, ['overdue'], 'show').find(
@@ -112,12 +113,17 @@ test('fixed overdue stays visible across show and hide actions', () => {
   ).toBe(true);
 });
 
-test('all fixed folders remain visible even with legacy hidden settings', () => {
-  const fixed = ['my-day', 'overdue', 'planned'].map(id => ({
-    ...folder(id),
-    isHidden: true,
-  }));
-  expect(fixed.every(isFolderVisible)).toBe(true);
+test('all system folders can be hidden and restored across reload without allowing deletion', () => {
+  const ids = ['my-day', 'overdue', 'planned'];
+  const fixed = ensureSystemFolders(
+    JSON.parse(
+      JSON.stringify(updateFoldersSelection(ids.map(folder), ids, 'hide')),
+    ),
+  );
+  expect(fixed.every(f => !isFolderVisible(f))).toBe(true);
+  expect(
+    updateFoldersSelection(fixed, ids, 'show').every(isFolderVisible),
+  ).toBe(true);
   expect(
     updateFoldersSelection(
       fixed,
