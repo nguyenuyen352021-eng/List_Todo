@@ -35,7 +35,7 @@ import {
   OVERDUE_ID,
   reconcileOverdue,
   updateFolderTasks,
-  isOverdue,
+  isOverdueForOrdering,
 } from '../services/overdue';
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 function useTaskState() {
@@ -326,7 +326,10 @@ function useTaskState() {
         const myDayFolders =
           folderId === 'my-day' ? current.current.folders : undefined;
         const plannedDay = ts.find(t => t.id === id)?.plannedDay;
-        const active = sortedTasks(ts, myDayFolders).filter(
+        const folderType = current.current.folders.find(
+          f => f.id === folderId,
+        )?.type;
+        const active = sortedTasks(ts, myDayFolders, folderType).filter(
           t =>
             !t.isDone &&
             (folderId !== PLANNED_ID || t.plannedDay === plannedDay),
@@ -337,8 +340,8 @@ function useTaskState() {
           return ts;
         }
         if (
-          isOverdue(active[index], localDay()) !==
-          isOverdue(active[target], localDay())
+          isOverdueForOrdering(active[index], localDay(), folderType) !==
+          isOverdueForOrdering(active[target], localDay(), folderType)
         ) {
           return ts;
         }

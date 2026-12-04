@@ -7,6 +7,16 @@ export const isOverdue = (task: TaskItem, day: string) =>
     /^\d{4}-\d{2}-\d{2}$/.test(task.dueDay) &&
     task.dueDay < day);
 
+// Daily source tasks stay in their manual order; their overdue snapshots
+// are normal tasks and retain overdue grouping.
+export const isOverdueForOrdering = (
+  task: TaskItem,
+  day: string,
+  folderType?: Folder['type'],
+) =>
+  (task.taskType ?? (folderType === 'daily' ? 'daily' : 'normal')) !==
+    'daily' && isOverdue(task, day);
+
 // Keep independent snapshots and record exported days on each source task.
 export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
   const existing = folders.find(f => f.id === OVERDUE_ID);
@@ -62,6 +72,43 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
         }
       : f,
   );
+  // Daily imports and their unchanged source share an export history.
+  const dailyOwner = (folder: Folder, task: TaskItem): TaskItem => {
+    const source = next.find(f => f.id === task.sourceFolderId);
+    const original = source?.tasks.find(t =>
+      task.sourceTaskId ? t.id === task.sourceTaskId : t.text === task.text,
+    );
+    return folder.isDefaultMyDay &&
+      task.taskType === 'daily' &&
+      original &&
+      (original.taskType ?? (source?.type === 'daily' ? 'daily' : 'normal')) ===
+        'daily' &&
+      original.text === task.text &&
+      original.dueDay === task.dueDay
+      ? original
+      : task;
+  };
+  const dailyProcessed = new Map<TaskItem, Set<string>>();
+  for (const folder of next) {
+    for (const task of folder.tasks) {
+      const owner = dailyOwner(folder, task);
+      const processed = dailyProcessed.get(owner) ?? new Set<string>();
+      for (const exported of task.overdueDays ?? []) {
+        processed.add(exported);
+      }
+      for (const legacy of existing?.tasks ?? []) {
+        if (
+          legacy.sourceFolderId === folder.id &&
+          legacy.sourceTaskId === task.id
+        ) {
+          for (const missed of legacy.missedDays ?? []) {
+            processed.add(missed);
+          }
+        }
+      }
+      dailyProcessed.set(owner, processed);
+    }
+  }
   const copies: TaskItem[] = [];
   const recorded = next.map(folder => ({
     ...folder,
@@ -80,14 +127,16 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
       const legacy = existing?.tasks.find(
         t => t.sourceFolderId === folder.id && t.sourceTaskId === task.id,
       );
-      const processed = new Set([
-        ...(task.overdueDays ?? []),
-        ...(legacy
-          ? daily
-            ? legacy.missedDays ?? []
-            : [legacy.dueDay ?? legacy.missedDays?.[0] ?? day]
-          : []),
-      ]);
+      const processed = daily
+        ? dailyProcessed.get(dailyOwner(folder, task))!
+        : new Set([
+            ...(task.overdueDays ?? []),
+            ...(legacy
+              ? daily
+                ? legacy.missedDays ?? []
+                : [legacy.dueDay ?? legacy.missedDays?.[0] ?? day]
+              : []),
+          ]);
       for (const missedDay of days) {
         if (processed.has(missedDay)) {
           continue;

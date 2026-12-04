@@ -3,7 +3,7 @@ import { resetDailyTasks } from './dailyTasks';
 import { dateKey, readDate, resetTracking } from './tracking';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DateTracker, Folder, TaskItem } from '../types/task';
-import { isOverdue, reconcileOverdue } from './overdue';
+import { isOverdueForOrdering, reconcileOverdue } from './overdue';
 export const DATA_KEY = '@task_app_data';
 export const DATE_KEY = '@task_app_date_tracker';
 export const localDay = (date = new Date()) =>
@@ -26,7 +26,11 @@ export const myDayTaskPriority = (task: TaskItem, folders: Folder[]) =>
     ? Infinity
     : folders.find(f => f.id === task.sourceFolderId)?.priority ?? 0;
 
-export function sortedTasks(tasks: TaskItem[], myDayFolders?: Folder[]) {
+export function sortedTasks(
+  tasks: TaskItem[],
+  myDayFolders?: Folder[],
+  folderType?: Folder['type'],
+) {
   const day = localDay();
   const priorities = myDayFolders
     ? new Map(tasks.map(t => [t.id, myDayTaskPriority(t, myDayFolders)]))
@@ -36,7 +40,9 @@ export function sortedTasks(tasks: TaskItem[], myDayFolders?: Folder[]) {
     if (completion) {
       return completion;
     }
-    const overdue = Number(isOverdue(b, day)) - Number(isOverdue(a, day));
+    const overdue =
+      Number(isOverdueForOrdering(b, day, folderType)) -
+      Number(isOverdueForOrdering(a, day, folderType));
     if (overdue) {
       return overdue;
     }

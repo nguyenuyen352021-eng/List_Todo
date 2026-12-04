@@ -31,7 +31,11 @@ import {
   myDayTaskPriority,
   sortedTasks,
 } from '../services/storageService';
-import { isOverdue, OVERDUE_ID } from '../services/overdue';
+import {
+  isOverdue,
+  isOverdueForOrdering,
+  OVERDUE_ID,
+} from '../services/overdue';
 import { Button, IconButton, Sheet, styles, theme } from '../components/ui';
 import { AddFromOtherModal } from '../components/AddFromOtherModal';
 import { formatDueDay } from '../services/dueDay';
@@ -121,6 +125,7 @@ function DefaultFolderDetailScreen({
       ? folder.tasks.filter(task => task.plannedDay === selectedDay)
       : folder.tasks,
     folder.isDefaultMyDay ? folders : undefined,
+    folder.type,
   );
   const active = tasks.filter(t => !t.isDone);
   const done = tasks.filter(t => t.isDone);
@@ -138,7 +143,8 @@ function DefaultFolderDetailScreen({
       active[active.findIndex(t => t.id === task.id) + direction];
     return (
       !!neighbor &&
-      isOverdue(task, localDay()) === isOverdue(neighbor, localDay()) &&
+      isOverdueForOrdering(task, localDay(), folder.type) ===
+        isOverdueForOrdering(neighbor, localDay(), folder.type) &&
       (!folder.isDefaultMyDay ||
         myDayTaskPriority(task, folders) ===
           myDayTaskPriority(neighbor, folders))
@@ -149,7 +155,8 @@ function DefaultFolderDetailScreen({
       active
         .filter(
           item =>
-            isOverdue(item, localDay()) === isOverdue(task, localDay()) &&
+            isOverdueForOrdering(item, localDay(), folder.type) ===
+              isOverdueForOrdering(task, localDay(), folder.type) &&
             (!folder.isDefaultMyDay ||
               myDayTaskPriority(item, folders) ===
                 myDayTaskPriority(task, folders)),
@@ -178,7 +185,11 @@ function DefaultFolderDetailScreen({
     ]);
   const renderTask = (t: TaskItem, index: number) => {
     const source = folders.find(f => f.id === t.sourceFolderId);
-    const expired = isOverdue(t, localDay());
+    const daily =
+      (t.taskType ?? (folder.type === 'daily' ? 'daily' : 'normal')) ===
+      'daily';
+    const showOverdueWarning = id === OVERDUE_ID || !daily;
+    const expired = showOverdueWarning && isOverdue(t, localDay());
     return (
       <DraggableTaskCard
         key={t.id}
@@ -199,7 +210,7 @@ function DefaultFolderDetailScreen({
           backgroundColor:
             selecting && selected.includes(t.id)
               ? theme.selected
-              : expired || (folder.isDefaultMyDay && !source)
+              : expired || (folder.isDefaultMyDay && !source && !daily)
               ? '#FADBD8'
               : theme.card,
           borderLeftWidth: 3,
@@ -314,7 +325,7 @@ function DefaultFolderDetailScreen({
                   </Text>
                 </View>
               )}
-              {!!t.missedDays?.length && (
+              {showOverdueWarning && !!t.missedDays?.length && (
                 <Text style={{ color: theme.danger, marginTop: 6 }}>
                   Bạn đã không thực hiện task này vào ngày{' '}
                   {t.missedDays.map(day => formatDueDay(day)).join(', ')}.

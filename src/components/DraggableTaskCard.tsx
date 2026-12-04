@@ -7,6 +7,7 @@ import {
   StyleSheet,
   StyleProp,
   ViewStyle,
+  View,
 } from 'react-native';
 import { styles, theme } from './ui';
 
@@ -120,66 +121,70 @@ export function DraggableTaskCard({
     [],
   );
   return (
-    <Animated.View
-      {...handlers.panHandlers}
-      onTouchEnd={() => {
-        if (active.current && !captured.current) {
-          finish();
-        }
-      }}
+    <View
       onLayout={event =>
         onMeasure(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
       }
-      style={[
-        dragging && cardStyles.dragging,
-        { transform: [{ translateY: dragging ? offset : previewOffset }] },
-      ]}
+      style={[cardStyles.slot, dragging && cardStyles.draggingSlot]}
     >
-      {onDelete && (
+      <Animated.View
+        {...handlers.panHandlers}
+        onTouchEnd={() => {
+          if (active.current && !captured.current) {
+            finish();
+          }
+        }}
+        style={{
+          transform: [{ translateY: dragging ? offset : previewOffset }],
+        }}
+      >
+        {onDelete && (
+          <Animated.View
+            style={[
+              cardStyles.deleteUnderlay,
+              {
+                opacity: horizontal.interpolate({
+                  inputRange: [-88, 0],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Xóa task"
+              onPress={onDelete}
+              disabled={dragging}
+              style={cardStyles.deleteButton}
+            >
+              <Text style={cardStyles.deleteText}>Xóa</Text>
+            </Pressable>
+          </Animated.View>
+        )}
         <Animated.View
           style={[
-            cardStyles.deleteUnderlay,
-            {
-              opacity: horizontal.interpolate({
-                inputRange: [-88, 0],
-                outputRange: [1, 0],
-                extrapolate: 'clamp',
-              }),
-            },
+            styles.card,
+            styles.row,
+            cardStyles.card,
+            style,
+            cardStyles.stableCard,
+            dragging && cardStyles.dragging,
+            { transform: [{ translateX: horizontal }] },
           ]}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Xóa task"
-            onPress={onDelete}
-            disabled={dragging}
-            style={cardStyles.deleteButton}
-          >
-            <Text style={cardStyles.deleteText}>Xóa</Text>
-          </Pressable>
+          {children(() => {
+            if (latest.current.disabled || swiping.current) {
+              return;
+            }
+            settleSwipe(false);
+            active.current = true;
+            setDragging(true);
+            latest.current.onDraggingChange(true);
+          })}
         </Animated.View>
-      )}
-      <Animated.View
-        style={[
-          styles.card,
-          styles.row,
-          cardStyles.card,
-          style,
-          dragging && cardStyles.dragging,
-          { transform: [{ translateX: horizontal }] },
-        ]}
-      >
-        {children(() => {
-          if (latest.current.disabled || swiping.current) {
-            return;
-          }
-          settleSwipe(false);
-          active.current = true;
-          setDragging(true);
-          latest.current.onDraggingChange(true);
-        })}
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 }
 const cardStyles = StyleSheet.create({
@@ -201,12 +206,11 @@ const cardStyles = StyleSheet.create({
     borderRadius: 15,
   },
   deleteText: { color: '#FFFFFF', fontWeight: '700' },
-  card: { minHeight: 88, borderWidth: 2 },
-  dragging: {
-    zIndex: 100,
-    elevation: 8,
-    opacity: 0.9,
-    borderWidth: 2,
-    borderColor: theme.accent,
-  },
+  slot: { marginBottom: 8 },
+  draggingSlot: { zIndex: 100, elevation: 8 },
+  card: { minHeight: 88 },
+  // Keep layout measurements identical before and during a drag. The slot
+  // owns the gap, so dragPlacement receives only the visible card height.
+  stableCard: { marginBottom: 0, borderWidth: 2 },
+  dragging: { opacity: 0.75, borderColor: theme.accent },
 });
