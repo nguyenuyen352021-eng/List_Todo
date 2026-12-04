@@ -328,9 +328,20 @@ export function TrackingFolderScreen({
       {addingDay !== null && (
         <TaskFormModal
           hideDueDay
+          initialPosition={
+            folder.tasks.filter(t => t.trackingDay === addingDay).length + 1
+          }
           onClose={() => setAddingDay(null)}
-          onSave={(text, dueDay, taskType) => {
-            addTask(folder.id, text, null, addingDay, undefined, taskType);
+          onSave={(text, dueDay, taskType, position) => {
+            addTask(
+              folder.id,
+              text,
+              null,
+              addingDay,
+              undefined,
+              taskType,
+              position,
+            );
             setAddingDay(null);
           }}
         />
@@ -339,8 +350,9 @@ export function TrackingFolderScreen({
         <TaskFormModal
           hideDueDay
           task={editing}
+          initialPosition={editingIndex + 1}
           onClose={() => setEditing(null)}
-          onSave={(text, dueDay, taskType) => {
+          onSave={(text, dueDay, taskType, position) => {
             editTask(
               folder.id,
               editing.id,
@@ -348,6 +360,7 @@ export function TrackingFolderScreen({
               undefined,
               undefined,
               taskType,
+              position,
             );
             setEditing(null);
           }}

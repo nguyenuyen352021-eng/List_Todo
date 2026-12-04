@@ -22,6 +22,7 @@ export interface TrackingSchedule {
   endDate: string;
 }
 export interface Folder {
+  manualTaskOrder?: boolean;
   type?: 'default' | 'tracking' | 'daily';
   schedule?: TrackingSchedule;
   id: string;

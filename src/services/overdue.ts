@@ -167,6 +167,7 @@ export function reconcileOverdue(folders: Folder[], day: string): Folder[] {
   const overdue: Folder = {
     id: OVERDUE_ID,
     listOrder: existing?.listOrder,
+    manualTaskOrder: existing?.manualTaskOrder,
     isHidden: existing?.isHidden,
     showWhenEmpty: existing?.showWhenEmpty,
     name: 'Task quá hạn',

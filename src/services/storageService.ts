@@ -30,12 +30,16 @@ export function sortedTasks(
   tasks: TaskItem[],
   myDayFolders?: Folder[],
   folderType?: Folder['type'],
+  manualTaskOrder = false,
 ) {
   const day = localDay();
   const priorities = myDayFolders
     ? new Map(tasks.map(t => [t.id, myDayTaskPriority(t, myDayFolders)]))
     : undefined;
   return [...tasks].sort((a, b) => {
+    if (manualTaskOrder) {
+      return a.order - b.order;
+    }
     const completion = Number(a.isDone) - Number(b.isDone);
     if (completion) {
       return completion;

@@ -13,12 +13,19 @@ export function TaskFormModal({
   onSave,
   children,
   hideDueDay = false,
+  initialPosition = 1,
 }: {
   task?: TaskItem;
+  initialPosition?: number;
   defaultTaskType?: TaskType;
   hideDueDay?: boolean;
   onClose: () => void;
-  onSave: (text: string, dueDay: string | null, taskType: TaskType) => void;
+  onSave: (
+    text: string,
+    dueDay: string | null,
+    taskType: TaskType,
+    position?: number,
+  ) => void;
   children?: React.ReactNode;
 }) {
   const [taskType, setTaskType] = useState<TaskType>(
@@ -26,6 +33,10 @@ export function TaskFormModal({
   );
   const [text, setText] = useState(task?.text ?? '');
   const [due, setDue] = useState(formatDueDay(task?.dueDay));
+  const [positionChanged, setPositionChanged] = useState(false);
+  const [position, setPosition] = useState(String(initialPosition));
+  const invalidPosition =
+    !/^[1-9]\d*$/.test(position) || !Number.isSafeInteger(Number(position));
   const [touched, setTouched] = useState(false);
   const invalidDate = !!due.trim() && !parseDueDay(due);
   const selectDay = (offset: number) => {
@@ -41,8 +52,15 @@ export function TaskFormModal({
         <Button
           variant="primary"
           label={task ? 'Lưu thay đổi' : 'Thêm công việc'}
-          disabled={!text.trim() || invalidDate}
-          onPress={() => onSave(text.trim(), parseDueDay(due), taskType)}
+          disabled={!text.trim() || invalidDate || invalidPosition}
+          onPress={() =>
+            onSave(
+              text.trim(),
+              parseDueDay(due),
+              taskType,
+              positionChanged ? Number(position) : undefined,
+            )
+          }
         />
       }
     >
@@ -62,6 +80,26 @@ export function TaskFormModal({
         message={
           touched && !text.trim() ? 'Nhập nội dung công việc để lưu.' : ''
         }
+      />
+      <Text style={styles.text}>Vị trí trong danh sách</Text>
+      <TextInput
+        accessibilityLabel="Vị trí trong danh sách"
+        keyboardType="number-pad"
+        value={position}
+        onChangeText={value => {
+          setPosition(value);
+          setPositionChanged(true);
+        }}
+        style={styles.input}
+        placeholder="Ví dụ: 1"
+        placeholderTextColor={theme.muted}
+      />
+      <Text style={styles.muted}>
+        1 là đầu danh sách, 2 là vị trí thứ hai. Số lớn hơn danh sách sẽ đưa
+        task xuống cuối.
+      </Text>
+      <FieldError
+        message={invalidPosition ? 'Nhập số nguyên lớn hơn hoặc bằng 1.' : ''}
       />
       <Text style={styles.text}>Loại công việc</Text>
       <View style={[styles.row, { marginBottom: 12 }]}>

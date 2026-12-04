@@ -1,3 +1,4 @@
+import { placeTaskAtPosition } from '../services/taskPosition';
 import {
   addPlannedToMyDay,
   isSystemFolder,
@@ -113,8 +114,53 @@ function useTaskState() {
       clearInterval(timer);
     };
   }, [setFolders]);
-  const updateTasks = (id: string, fn: (tasks: TaskItem[]) => TaskItem[]) =>
-    setFolders(fs => updateFolderTasks(fs, id, fn));
+  const updateTasks = (
+    id: string,
+    fn: (tasks: TaskItem[]) => TaskItem[],
+    placement?: { taskId: string; position: number },
+  ) =>
+    setFolders(fs =>
+      fs.map(folder => {
+        if (folder.id !== id) {
+          return folder;
+        }
+        const updated = fn(folder.tasks);
+        if (!placement) {
+          return { ...folder, tasks: updated };
+        }
+        const task = updated.find(t => t.id === placement.taskId);
+        if (!task) {
+          return { ...folder, tasks: updated };
+        }
+        const scope = updated.filter(t =>
+          folder.type === 'tracking'
+            ? t.trackingDay === task.trackingDay
+            : id === PLANNED_ID
+            ? t.plannedDay === task.plannedDay
+            : true,
+        );
+        const ordered =
+          folder.type === 'tracking'
+            ? [...scope].sort((a, b) => a.order - b.order)
+            : sortedTasks(
+                scope,
+                folder.isDefaultMyDay ? fs : undefined,
+                folder.type,
+                folder.manualTaskOrder,
+              );
+        const positioned = placeTaskAtPosition(
+          ordered,
+          task.id,
+          placement.position,
+        );
+        const byId = new Map(positioned.map(t => [t.id, t]));
+        return {
+          ...folder,
+          manualTaskOrder: true,
+          tasks: updated.map(t => byId.get(t.id) ?? t),
+        };
+      }),
+    );
   return {
     folders,
     ready,
@@ -237,23 +283,30 @@ function useTaskState() {
       trackingDay?: number,
       plannedDay?: string,
       taskType: TaskType = 'normal',
-    ) =>
-      updateTasks(folderId, ts => [
-        ...ts,
-        {
-          id: uid(),
-          taskType,
-          text: text.trim(),
-          trackingDay,
-          plannedDay:
-            folderId === PLANNED_ID ? plannedDay ?? localDay() : undefined,
-          dailyDate: taskType === 'daily' ? localDay() : undefined,
-          dueDay,
-          isDone: false,
-          order: Math.max(-1, ...ts.map(t => t.order)) + 1,
-          createdAt: Date.now(),
-        },
-      ]),
+      position?: number,
+    ) => {
+      const taskId = uid();
+      updateTasks(
+        folderId,
+        ts => [
+          ...ts,
+          {
+            id: taskId,
+            taskType,
+            text: text.trim(),
+            trackingDay,
+            plannedDay:
+              folderId === PLANNED_ID ? plannedDay ?? localDay() : undefined,
+            dailyDate: taskType === 'daily' ? localDay() : undefined,
+            dueDay,
+            isDone: false,
+            order: Math.max(-1, ...ts.map(t => t.order)) + 1,
+            createdAt: Date.now(),
+          },
+        ],
+        position === undefined ? undefined : { taskId, position },
+      );
+    },
     editTask: (
       folderId: string,
       id: string,
@@ -261,38 +314,43 @@ function useTaskState() {
       dueDay?: string | null,
       plannedDay?: string,
       taskType: TaskType = 'normal',
+      position?: number,
     ) =>
-      updateTasks(folderId, ts =>
-        ts.map(t =>
-          t.id === id
-            ? {
-                ...t,
-                text: text.trim(),
-                taskType,
-                ...(taskType !==
-                (t.taskType ??
-                  (current.current.folders.find(f => f.id === folderId)
-                    ?.type === 'daily'
-                    ? 'daily'
-                    : 'normal'))
-                  ? {
-                      dailyDate: taskType === 'daily' ? localDay() : undefined,
-                      missedDays: undefined,
-                    }
-                  : {}),
-                ...(dueDay !== undefined ? { dueDay } : {}),
-                ...(folderId === PLANNED_ID && plannedDay !== undefined
-                  ? {
-                      plannedDay,
-                      plannedAddedDay:
-                        t.plannedDay === plannedDay
-                          ? t.plannedAddedDay
-                          : undefined,
-                    }
-                  : {}),
-              }
-            : t,
-        ),
+      updateTasks(
+        folderId,
+        ts =>
+          ts.map(t =>
+            t.id === id
+              ? {
+                  ...t,
+                  text: text.trim(),
+                  taskType,
+                  ...(taskType !==
+                  (t.taskType ??
+                    (current.current.folders.find(f => f.id === folderId)
+                      ?.type === 'daily'
+                      ? 'daily'
+                      : 'normal'))
+                    ? {
+                        dailyDate:
+                          taskType === 'daily' ? localDay() : undefined,
+                        missedDays: undefined,
+                      }
+                    : {}),
+                  ...(dueDay !== undefined ? { dueDay } : {}),
+                  ...(folderId === PLANNED_ID && plannedDay !== undefined
+                    ? {
+                        plannedDay,
+                        plannedAddedDay:
+                          t.plannedDay === plannedDay
+                            ? t.plannedAddedDay
+                            : undefined,
+                      }
+                    : {}),
+                }
+              : t,
+          ),
+        position === undefined ? undefined : { taskId: id, position },
       ),
     toggle: (folderId: string, id: string) =>
       updateTasks(folderId, ts =>
@@ -329,9 +387,12 @@ function useTaskState() {
         const folderType = current.current.folders.find(
           f => f.id === folderId,
         )?.type;
-        const active = sortedTasks(ts, myDayFolders, folderType).filter(
+        const manual = current.current.folders.find(
+          f => f.id === folderId,
+        )?.manualTaskOrder;
+        const active = sortedTasks(ts, myDayFolders, folderType, manual).filter(
           t =>
-            !t.isDone &&
+            (manual || !t.isDone) &&
             (folderId !== PLANNED_ID || t.plannedDay === plannedDay),
         );
         const index = active.findIndex(t => t.id === id);
@@ -340,12 +401,14 @@ function useTaskState() {
           return ts;
         }
         if (
+          !manual &&
           isOverdueForOrdering(active[index], localDay(), folderType) !==
-          isOverdueForOrdering(active[target], localDay(), folderType)
+            isOverdueForOrdering(active[target], localDay(), folderType)
         ) {
           return ts;
         }
         if (
+          !manual &&
           myDayFolders &&
           myDayTaskPriority(active[index], myDayFolders) !==
             myDayTaskPriority(active[target], myDayFolders)
@@ -357,7 +420,7 @@ function useTaskState() {
           ...active.map((t, order) => ({ ...t, order })),
           ...ts.filter(
             t =>
-              t.isDone ||
+              (!manual && t.isDone) ||
               (folderId === PLANNED_ID && t.plannedDay !== plannedDay),
           ),
         ];

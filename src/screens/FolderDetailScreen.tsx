@@ -126,9 +126,11 @@ function DefaultFolderDetailScreen({
       : folder.tasks,
     folder.isDefaultMyDay ? folders : undefined,
     folder.type,
+    folder.manualTaskOrder,
   );
-  const active = tasks.filter(t => !t.isDone);
-  const done = tasks.filter(t => t.isDone);
+  const active = folder.manualTaskOrder ? tasks : tasks.filter(t => !t.isDone);
+  const completedCount = tasks.filter(t => t.isDone).length;
+  const done = folder.manualTaskOrder ? [] : tasks.filter(t => t.isDone);
   const removableIds = folder.isDefaultMyDay
     ? tasks
         .filter(
@@ -143,9 +145,11 @@ function DefaultFolderDetailScreen({
       active[active.findIndex(t => t.id === task.id) + direction];
     return (
       !!neighbor &&
-      isOverdueForOrdering(task, localDay(), folder.type) ===
-        isOverdueForOrdering(neighbor, localDay(), folder.type) &&
-      (!folder.isDefaultMyDay ||
+      (folder.manualTaskOrder ||
+        isOverdueForOrdering(task, localDay(), folder.type) ===
+          isOverdueForOrdering(neighbor, localDay(), folder.type)) &&
+      (folder.manualTaskOrder ||
+        !folder.isDefaultMyDay ||
         myDayTaskPriority(task, folders) ===
           myDayTaskPriority(neighbor, folders))
     );
@@ -155,9 +159,11 @@ function DefaultFolderDetailScreen({
       active
         .filter(
           item =>
-            isOverdueForOrdering(item, localDay(), folder.type) ===
-              isOverdueForOrdering(task, localDay(), folder.type) &&
-            (!folder.isDefaultMyDay ||
+            (folder.manualTaskOrder ||
+              isOverdueForOrdering(item, localDay(), folder.type) ===
+                isOverdueForOrdering(task, localDay(), folder.type)) &&
+            (folder.manualTaskOrder ||
+              !folder.isDefaultMyDay ||
               myDayTaskPriority(item, folders) ===
                 myDayTaskPriority(task, folders)),
         )
@@ -477,7 +483,7 @@ function DefaultFolderDetailScreen({
               })}
             </Text>
             <Text style={screenStyles.summaryText}>
-              {done.length}/{tasks.length} hoàn thành
+              {completedCount}/{tasks.length} hoàn thành
             </Text>
           </View>
         </View>
@@ -639,8 +645,9 @@ function DefaultFolderDetailScreen({
       )}
       {creatingTask && (
         <TaskFormModal
+          initialPosition={tasks.length + 1}
           onClose={() => setCreatingTask(false)}
-          onSave={(text, dueDay, taskType) => {
+          onSave={(text, dueDay, taskType, position) => {
             addTask(
               id,
               text,
@@ -648,6 +655,7 @@ function DefaultFolderDetailScreen({
               undefined,
               isPlanned ? selectedDay : undefined,
               taskType,
+              position,
             );
             setCreatingTask(false);
           }}
@@ -676,9 +684,10 @@ function DefaultFolderDetailScreen({
       {editingTask && (
         <TaskFormModal
           task={editingTask}
+          initialPosition={tasks.findIndex(t => t.id === editingTask.id) + 1}
           defaultTaskType={folder.type === 'daily' ? 'daily' : 'normal'}
           onClose={() => setEditingTask(null)}
-          onSave={(text, dueDay, taskType) => {
+          onSave={(text, dueDay, taskType, position) => {
             editTask(
               id,
               editingTask.id,
@@ -686,6 +695,7 @@ function DefaultFolderDetailScreen({
               dueDay,
               isPlanned ? editingPlannedDay : undefined,
               taskType,
+              position,
             );
             setEditingTask(null);
           }}
@@ -790,7 +800,7 @@ function DefaultFolderDetailScreen({
             <Button
               variant="danger"
               label="Xóa các mục đã xong"
-              disabled={!done.length}
+              disabled={!completedCount}
               onPress={() => {
                 setMenu(false);
                 confirm('Xóa các mục đã xong?', () =>

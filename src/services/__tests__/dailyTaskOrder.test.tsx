@@ -80,3 +80,81 @@ test.each([undefined, 'daily'] as const)(
     act(() => tree!.unmount());
   },
 );
+
+test('numbered positions insert new tasks and move edited tasks at their visible index', async () => {
+  const task = (id: string, order: number, isDone = false): TaskItem => ({
+    id,
+    text: id,
+    order,
+    isDone,
+    taskType: 'normal',
+    createdAt: Date.now(),
+  });
+  const folder: Folder = {
+    id: 'normal',
+    name: 'Normal',
+    color: '#fff',
+    priority: 0,
+    isDefaultMyDay: false,
+    autoResetDaily: false,
+    tasks: [task('a', 10), task('b', 20), task('done', 30, true)],
+  };
+  jest
+    .mocked(loadData)
+    .mockResolvedValue({
+      folders: [folder],
+      tracker: { today: day, yesterday: day },
+    });
+  let state: ReturnType<typeof useTasks>;
+  function Consumer() {
+    state = useTasks();
+    return null;
+  }
+  let tree: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <TaskProvider>
+        <Consumer />
+      </TaskProvider>,
+    );
+  });
+  const texts = () => {
+    const f = state!.folders.find(x => x.id === 'normal')!;
+    return sortedTasks(f.tasks, undefined, f.type, f.manualTaskOrder).map(
+      t => t.text,
+    );
+  };
+  act(() =>
+    state!.addTask('normal', 'new', null, undefined, undefined, 'normal', 2),
+  );
+  expect(texts()).toEqual(['a', 'new', 'b', 'done']);
+  act(() =>
+    state!.editTask(
+      'normal',
+      'done',
+      'done',
+      undefined,
+      undefined,
+      'normal',
+      1,
+    ),
+  );
+  expect(texts()).toEqual(['done', 'a', 'new', 'b']);
+  act(() =>
+    state!.editTask('normal', 'a', 'renamed', undefined, undefined, 'normal'),
+  );
+  expect(texts()).toEqual(['done', 'renamed', 'new', 'b']);
+  act(() =>
+    state!.editTask(
+      'normal',
+      'a',
+      'renamed',
+      undefined,
+      undefined,
+      'normal',
+      99,
+    ),
+  );
+  expect(texts()).toEqual(['done', 'new', 'b', 'renamed']);
+  act(() => tree!.unmount());
+});
