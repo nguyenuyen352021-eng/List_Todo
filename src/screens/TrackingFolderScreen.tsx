@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import {
   ArrowUp,
+  ArrowRight,
+  CalendarDays,
   ArrowDown,
   Check,
   ChevronLeft,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react-native';
 import { useTasks } from '../context/TaskContext';
 import { Folder, TaskItem } from '../types/task';
+import { formatDueDay } from '../services/dueDay';
 import { localDay } from '../services/storageService';
 import { readDate, trackingDays } from '../services/tracking';
 import { Button, IconButton, Sheet, styles, theme } from '../components/ui';
@@ -161,10 +164,31 @@ export function TrackingFolderScreen({
             <MoreHorizontal color={theme.text} size={24} />
           </IconButton>
         </View>
-        <Text style={[styles.muted, isWeekly && screenStyles.dateRange]}>
-          {schedule.startDate} → {schedule.endDate}
-          {ended ? ' · Đã kết thúc' : ''}
-        </Text>
+        <View style={screenStyles.scheduleCard}>
+          <View style={screenStyles.scheduleHeading}>
+            <CalendarDays color={theme.accent} size={18} />
+            <Text style={screenStyles.scheduleLabel}>Thời gian theo dõi</Text>
+            {ended && (
+              <View style={screenStyles.endedBadge}>
+                <Text style={screenStyles.endedText}>Đã kết thúc</Text>
+              </View>
+            )}
+          </View>
+          <View style={screenStyles.scheduleDates}>
+            <View style={screenStyles.dateEndpoint}>
+              <Text style={screenStyles.dateCaption}>Bắt đầu</Text>
+              <Text style={screenStyles.dateValue}>
+                {formatDueDay(schedule.startDate)}
+              </Text>
+            </View>
+            <View style={screenStyles.dateEndpoint}>
+              <Text style={screenStyles.dateCaption}>Kết thúc</Text>
+              <Text style={screenStyles.dateValue}>
+                {formatDueDay(schedule.endDate)}
+              </Text>
+            </View>
+          </View>
+        </View>
         <Text style={[styles.muted, isWeekly && screenStyles.helperText]}>
           {schedule.mode === 'range'
             ? 'Khoảng ngày cố định, không lặp lại.'
@@ -456,8 +480,59 @@ export function TrackingFolderScreen({
 }
 
 const screenStyles = StyleSheet.create({
+  dayHeader: {
+    minHeight: 72,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 12,
+    backgroundColor: theme.selected,
+    borderRadius: 12,
+    borderBottomWidth: 3,
+    borderBottomColor: theme.accent,
+  },
+  dayLabel: {
+    flex: 1,
+    color: theme.accent,
+    fontSize: 18,
+    lineHeight: 26,
+    fontWeight: '800',
+  },
   compactHeader: { paddingTop: 8, paddingHorizontal: 16, gap: 4 },
   centeredTitle: { minWidth: 0, fontSize: 18, textAlign: 'center' },
   helperText: { fontSize: 12, lineHeight: 18 },
-  dateRange: { fontSize: 12, textAlign: 'center' },
+  scheduleCard: {
+    padding: 14,
+    gap: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.border,
+    backgroundColor: theme.surface,
+  },
+  scheduleHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  scheduleLabel: { color: theme.muted, fontSize: 13, fontWeight: '600' },
+  scheduleDates: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  dateEndpoint: { flex: 1, gap: 4 },
+  dateCaption: { color: theme.muted, fontSize: 12 },
+  dateValue: {
+    color: theme.text,
+    fontSize: 17,
+    lineHeight: 24,
+    fontWeight: '700',
+  },
+  endedBadge: {
+    backgroundColor: theme.selected,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  endedText: { color: theme.danger, fontSize: 11, fontWeight: '700' },
 });
