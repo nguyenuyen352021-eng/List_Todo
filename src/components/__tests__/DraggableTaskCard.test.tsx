@@ -4,12 +4,59 @@ import {
   PanResponder,
   PanResponderCallbacks,
   StyleSheet,
+  Text,
 } from 'react-native';
 import { act, create } from 'react-test-renderer';
 import { DraggableTaskCard } from '../DraggableTaskCard';
 
 describe('task swipe', () => {
   afterEach(() => jest.restoreAllMocks());
+
+  it.each([164, 246])('reveals folder actions on the right at width %i', width => {
+    let handlers: PanResponderCallbacks = {};
+    const originalCreate = PanResponder.create;
+    jest.spyOn(PanResponder, 'create').mockImplementation(config => {
+      handlers = config;
+      return originalCreate(config);
+    });
+    const spring = jest.spyOn(Animated, 'spring');
+    const onSwipeOpen = jest.fn();
+    let tree: ReturnType<typeof create>;
+    act(() => {
+      tree = create(
+        <DraggableTaskCard
+          disabled={false}
+          swipeActions={<Text>Sửa · Ẩn</Text>}
+          swipeWidth={width}
+          onSwipeOpen={onSwipeOpen}
+          onDrop={jest.fn()}
+          onDragMove={jest.fn()}
+          onDraggingChange={jest.fn()}
+          onMeasure={jest.fn()}
+        >
+          {() => null}
+        </DraggableTaskCard>,
+      );
+    });
+    const underlay = StyleSheet.flatten(
+      tree!.root.findAllByType(Animated.View)[1].props.style,
+    );
+    expect(underlay).toEqual(expect.objectContaining({ right: 0, width }));
+    expect(underlay.left).toBeUndefined();
+    const event = {} as Parameters<NonNullable<typeof handlers.onPanResponderGrant>>[0];
+    const gesture = { dx: -70, dy: 2 } as Parameters<NonNullable<typeof handlers.onPanResponderMove>>[1];
+    act(() => {
+      handlers.onPanResponderGrant!(event, gesture);
+      handlers.onPanResponderMove!(event, gesture);
+      handlers.onPanResponderRelease!(event, gesture);
+    });
+    expect(spring).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ toValue: -width }),
+    );
+    expect(onSwipeOpen).toHaveBeenCalledTimes(1);
+    act(() => tree!.unmount());
+  });
 
   it('keeps card dimensions stable and drops at the preview offset', () => {
     let handlers: PanResponderCallbacks = {};

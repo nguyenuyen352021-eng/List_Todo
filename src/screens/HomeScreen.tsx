@@ -24,12 +24,14 @@ import {
   isFolderVisible,
 } from '../services/folderVisibility';
 import { sortedFolders } from '../services/folderOrder';
+import { isSystemFolder } from '../services/planned';
 import { CardLayout, dragPlacement } from '../services/dragPlacement';
 import { formatDueDay } from '../services/dueDay';
 import { useTasks } from '../context/TaskContext';
 import { Button, IconButton, Sheet, styles, theme } from '../components/ui';
 import { FolderIcon } from '../components/FolderIcon';
 import { FolderFormModal } from '../components/FolderFormModal';
+import { Folder } from '../types/task';
 export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
   const { folders, reorderFolder, updateSelectedFolders } = useTasks();
   const [selecting, setSelecting] = useState(false);
@@ -51,6 +53,10 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
     useState<ReturnType<typeof dragPlacement>>(null);
   const layouts = useRef(new Map<string, CardLayout>());
   const [creating, setCreating] = useState(false);
+  const [editingFolder, setEditingFolder] = useState<Folder | null>(null);
+  const [openSwipeFolderId, setOpenSwipeFolderId] = useState<string | null>(
+    null,
+  );
   const [search, setSearch] = useState('');
   const query = search.trim().toLocaleLowerCase();
   const allSorted = sortedFolders(folders);
@@ -164,7 +170,7 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
         <Text style={[styles.muted, screenStyles.dragHint]}>
           {selecting
             ? 'Chọn thư mục để ẩn hoặc xóa. My Day, Task quá hạn và Planned không thể xóa.'
-            : 'Nhấn giữ thư mục rồi kéo lên/xuống để sắp xếp.'}
+            : 'Vuốt sang trái để sửa, xóa hoặc ẩn. Nhấn giữ rồi kéo lên/xuống để sắp xếp.'}
         </Text>
         <View>
           {visible.map(f => {
@@ -173,6 +179,66 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
               <DraggableTaskCard
                 key={f.id}
                 style={screenStyles.folderCard}
+                swipeWidth={isSystemFolder(f) ? 82 : 246}
+                closeSwipe={
+                  openSwipeFolderId !== null && openSwipeFolderId !== f.id
+                }
+                onSwipeOpen={() => setOpenSwipeFolderId(f.id)}
+                swipeActions={
+                  <View style={screenStyles.folderSwipeActions}>
+                    {!isSystemFolder(f) && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Sửa ${f.name}`}
+                        style={[
+                          screenStyles.folderAction,
+                          { backgroundColor: '#2563EB' },
+                        ]}
+                        onPress={() => setEditingFolder(f)}
+                      >
+                        <Text style={screenStyles.folderActionText}>Sửa</Text>
+                      </Pressable>
+                    )}
+                    {canDeleteFolder(f) && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Xóa ${f.name}`}
+                        style={[
+                          screenStyles.folderAction,
+                          { backgroundColor: theme.danger },
+                        ]}
+                        onPress={() =>
+                          Alert.alert(
+                            `Xóa thư mục “${f.name}”?`,
+                            'Tất cả task trong thư mục này sẽ bị xóa. Thao tác không thể hoàn tác.',
+                            [
+                              { text: 'Hủy', style: 'cancel' },
+                              {
+                                text: 'Xóa',
+                                style: 'destructive',
+                                onPress: () =>
+                                  updateSelectedFolders([f.id], 'delete'),
+                              },
+                            ],
+                          )
+                        }
+                      >
+                        <Text style={screenStyles.folderActionText}>Xóa</Text>
+                      </Pressable>
+                    )}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Ẩn ${f.name}`}
+                      style={[
+                        screenStyles.folderAction,
+                        { backgroundColor: theme.muted },
+                      ]}
+                      onPress={() => updateSelectedFolders([f.id], 'hide')}
+                    >
+                      <Text style={screenStyles.folderActionText}>Ẩn</Text>
+                    </Pressable>
+                  </View>
+                }
                 disabled={selecting}
                 onMeasure={(y, height) =>
                   layouts.current.set(f.id, { y, height })
@@ -395,6 +461,12 @@ export function HomeScreen({ onSelect }: { onSelect: (id: string) => void }) {
         </Sheet>
       )}
       {creating && <FolderFormModal onClose={() => setCreating(false)} />}
+      {!!editingFolder && (
+        <FolderFormModal
+          folder={editingFolder}
+          onClose={() => setEditingFolder(null)}
+        />
+      )}
     </View>
   );
 }
@@ -421,6 +493,21 @@ const screenStyles = StyleSheet.create({
   },
   dragHint: { fontSize: 12 },
   folderCard: { padding: 0, minHeight: 0 },
+  folderSwipeActions: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 4,
+    width: '100%',
+    padding: 0,
+  },
+  folderAction: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+  },
+  folderActionText: { color: '#FFFFFF', fontWeight: '700' },
   folderContent: {
     flex: 1,
     gap: 14,

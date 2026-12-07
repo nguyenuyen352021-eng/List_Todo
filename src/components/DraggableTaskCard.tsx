@@ -21,8 +21,16 @@ export function DraggableTaskCard({
   onMeasure,
   children,
   style,
+  swipeActions,
+  swipeWidth,
+  onSwipeOpen,
+  closeSwipe,
 }: {
   style?: StyleProp<ViewStyle>;
+  swipeActions?: React.ReactNode;
+  swipeWidth?: number;
+  onSwipeOpen?: () => void;
+  closeSwipe?: boolean;
   onDelete?: () => void;
   disabled: boolean;
   onDraggingChange: (dragging: boolean) => void;
@@ -37,12 +45,15 @@ export function DraggableTaskCard({
   const swipeStart = useRef(0);
   const swiping = useRef(false);
   const swipePosition = useRef(0);
+  const latestSwipeOpen = useRef(onSwipeOpen);
+  latestSwipeOpen.current = onSwipeOpen;
   const latestDelete = useRef(onDelete);
-  latestDelete.current = onDelete;
+  latestDelete.current = onDelete ?? (swipeActions ? () => {} : undefined);
+  const actionWidth = swipeActions ? swipeWidth ?? 240 : 88;
   const settleSwipe = (open: boolean) => {
-    swipePosition.current = open ? -88 : 0;
+    swipePosition.current = open ? -actionWidth : 0;
     Animated.spring(horizontal, {
-      toValue: open ? -88 : 0,
+      toValue: open ? -actionWidth : 0,
       useNativeDriver: true,
       bounciness: 0,
     }).start();
@@ -83,7 +94,7 @@ export function DraggableTaskCard({
       onPanResponderMove: (_event, gesture) => {
         if (!active.current) {
           swipePosition.current = Math.max(
-            -88,
+            -actionWidth,
             Math.min(0, swipeStart.current + gesture.dx),
           );
           horizontal.setValue(swipePosition.current);
@@ -98,7 +109,14 @@ export function DraggableTaskCard({
         if (active.current) {
           finish(gesture.dy);
         } else {
-          settleSwipe(swipeStart.current + gesture.dx < -44);
+          // A right swipe from an open card closes it even when the card was
+          // already fully translated before this gesture started.
+          const open =
+            swipeStart.current < -44
+              ? gesture.dx < 44
+              : gesture.dx < -44;
+          settleSwipe(open);
+          if (open) latestSwipeOpen.current?.();
         }
       },
       onPanResponderTerminate: () => {
@@ -120,6 +138,11 @@ export function DraggableTaskCard({
     },
     [],
   );
+  useEffect(() => {
+    if (closeSwipe && swipePosition.current < 0) {
+      settleSwipe(false);
+    }
+  }, [closeSwipe]);
   return (
     <View
       onLayout={event =>
@@ -138,20 +161,21 @@ export function DraggableTaskCard({
           transform: [{ translateY: dragging ? offset : previewOffset }],
         }}
       >
-        {onDelete && (
+        {(onDelete || swipeActions) && (
           <Animated.View
             style={[
               cardStyles.deleteUnderlay,
+              { width: actionWidth },
               {
                 opacity: horizontal.interpolate({
-                  inputRange: [-88, 0],
+                  inputRange: [-actionWidth, 0],
                   outputRange: [1, 0],
                   extrapolate: 'clamp',
                 }),
               },
             ]}
           >
-            <Pressable
+            {swipeActions ?? <Pressable
               accessibilityRole="button"
               accessibilityLabel="Xóa task"
               onPress={onDelete}
@@ -159,7 +183,7 @@ export function DraggableTaskCard({
               style={cardStyles.deleteButton}
             >
               <Text style={cardStyles.deleteText}>Xóa</Text>
-            </Pressable>
+            </Pressable>}
           </Animated.View>
         )}
         <Animated.View
@@ -192,10 +216,9 @@ const cardStyles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    left: 0,
     right: 0,
     alignItems: 'flex-end',
-    paddingBottom: 10,
+    paddingBottom: 0,
   },
   deleteButton: {
     width: 88,
