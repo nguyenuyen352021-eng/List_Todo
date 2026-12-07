@@ -119,8 +119,8 @@ function useTaskState() {
     fn: (tasks: TaskItem[]) => TaskItem[],
     placement?: { taskId: string; position: number },
   ) =>
-    setFolders(fs =>
-      fs.map(folder => {
+    setFolders(fs => {
+      const updatedFolders = fs.map(folder => {
         if (folder.id !== id) {
           return folder;
         }
@@ -159,8 +159,73 @@ function useTaskState() {
           manualTaskOrder: true,
           tasks: updated.map(t => byId.get(t.id) ?? t),
         };
-      }),
-    );
+      });
+      const folder = fs.find(item => item.id === id);
+      const linksPlannedTask =
+        id === PLANNED_ID || folder?.isDefaultMyDay;
+      if (!linksPlannedTask) {
+        return updatedFolders;
+      }
+      const planned = updatedFolders.find(item => item.id === PLANNED_ID);
+      const myDay = updatedFolders.find(item => item.isDefaultMyDay);
+      if (!planned || !myDay) {
+        return updatedFolders;
+      }
+      const changedFolder = updatedFolders.find(item => item.id === id)!;
+      const changedById = new Map(changedFolder.tasks.map(task => [task.id, task]));
+      const oldById = new Map((fs.find(item => item.id === id)?.tasks ?? []).map(task => [task.id, task]));
+      const linkedCopies = myDay.tasks.filter(task => task.sourceFolderId === PLANNED_ID);
+      const plannedTasks = planned.tasks.filter(task => {
+        const linked = linkedCopies.find(copy => copy.sourceTaskId === task.id);
+        return !linked || id !== PLANNED_ID || changedById.has(task.id);
+      }).map(task => {
+        const linked = linkedCopies.find(copy => copy.sourceTaskId === task.id);
+        if (!linked) return task;
+        const updated = id === PLANNED_ID
+          ? changedById.get(task.id)
+          : changedById.get(linked.id);
+        if (!updated) return task;
+        return {
+          ...task,
+          text: updated.text,
+          isDone: updated.isDone,
+          dueDay: updated.dueDay,
+          taskType: updated.taskType,
+          ...(id === PLANNED_ID ? { plannedDay: updated.plannedDay } : {}),
+        };
+      });
+      const myDayTasks = myDay.tasks.flatMap(copy => {
+        if (copy.sourceFolderId !== PLANNED_ID || !copy.sourceTaskId) return [copy];
+        const old = oldById.get(id === PLANNED_ID ? copy.sourceTaskId : copy.id);
+        if (!old) return [copy];
+        const updated = changedById.get(old.id);
+        if (!updated || (id === PLANNED_ID && updated.plannedDay !== localDay())) return [];
+        return [{
+          ...copy,
+          ...updated,
+          id: copy.id,
+          sourceFolderId: PLANNED_ID,
+          sourceTaskId: copy.sourceTaskId,
+        }];
+      });
+      const existing = new Set(myDayTasks.map(task => task.sourceTaskId));
+      const additions = plannedTasks
+        .filter(task => task.plannedDay === localDay() && !task.isDone && !existing.has(task.id))
+        .map((task, index) => ({
+          ...task,
+          id: `planned:${task.id}:${localDay()}`,
+          sourceFolderId: PLANNED_ID,
+          sourceTaskId: task.id,
+          order: Math.max(-1, ...myDayTasks.map(item => item.order)) + index + 1,
+        }));
+      return updatedFolders.map(item =>
+        item.id === 'my-day'
+          ? { ...item, tasks: [...myDayTasks, ...additions] }
+          : item.id === PLANNED_ID
+          ? { ...item, tasks: plannedTasks }
+          : item,
+      );
+    });
   return {
     folders,
     ready,
@@ -233,6 +298,12 @@ function useTaskState() {
           order: startOrder + index,
         }));
         const movingIds = new Set(moving.map(t => t.id));
+        if (
+          (sourceId === PLANNED_ID && destinationId === 'my-day') ||
+          (sourceId === 'my-day' && destinationId === PLANNED_ID)
+        ) {
+          return fs;
+        }
         return fs.map(f => {
           if (f.id === sourceId) {
             return { ...f, tasks: f.tasks.filter(t => !movingIds.has(t.id)) };

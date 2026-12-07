@@ -54,7 +54,7 @@ export function ensureSystemFolders(folders: Folder[]): Folder[] {
   return result;
 }
 
-// A planned task is imported once on its execution day, including after reopening.
+// Planned tasks due today also appear in My Day as linked entries.
 export function addPlannedToMyDay(folders: Folder[], day: string): Folder[] {
   const planned = folders.find(folder => folder.id === PLANNED_ID);
   const myDay = folders.find(folder => folder.isDefaultMyDay);
