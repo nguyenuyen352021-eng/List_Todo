@@ -41,6 +41,30 @@ export function trackingDays(schedule: TrackingSchedule) {
   }
   return days;
 }
+// Keep original day indices so removing a column never reassigns other tasks.
+export function trackingColumns(schedule: TrackingSchedule) {
+  return trackingDays(schedule)
+    .map((day, index) => ({ day, index }))
+    .filter(column => !schedule.deletedDays?.includes(column.index));
+}
+
+export function deleteTrackingColumn(folder: Folder, day: number): Folder {
+  if (
+    folder.type !== 'tracking' ||
+    !folder.schedule ||
+    !trackingColumns(folder.schedule).some(column => column.index === day)
+  )
+    return folder;
+  return {
+    ...folder,
+    schedule: {
+      ...folder.schedule,
+      deletedDays: [...(folder.schedule.deletedDays ?? []), day],
+    },
+    tasks: folder.tasks.filter(task => task.trackingDay !== day),
+  };
+}
+
 export function resetTracking(folders: Folder[], day: string): Folder[] {
   let changed = false;
   const updated = folders.map(folder => {
@@ -56,7 +80,10 @@ export function resetTracking(folders: Folder[], day: string): Folder[] {
     changed = true;
     return {
       ...folder,
-      schedule: periodSchedule(schedule.mode, false, readDate(day)),
+      schedule: {
+        ...periodSchedule(schedule.mode, false, readDate(day)),
+        ...(schedule.deletedDays ? { deletedDays: schedule.deletedDays } : {}),
+      },
       tasks: folder.tasks.map(task => ({ ...task, isDone: false })),
     };
   });

@@ -82,7 +82,16 @@ export function FolderFormModal({
                 schedule:
                   type === 'tracking'
                     ? mode === 'range'
-                      ? { mode, startDate, endDate }
+                      ? {
+                          mode,
+                          startDate,
+                          endDate,
+                          ...(folder?.schedule?.mode === mode &&
+                          folder.schedule.startDate === startDate &&
+                          folder.schedule.endDate === endDate
+                            ? { deletedDays: folder.schedule.deletedDays }
+                            : {}),
+                        }
                       : folder?.type === 'tracking' &&
                         folder.schedule?.mode === mode
                       ? folder.schedule

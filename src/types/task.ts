@@ -17,6 +17,7 @@ export interface TaskItem {
   missedDays?: string[];
 }
 export interface TrackingSchedule {
+  deletedDays?: number[];
   mode: 'range' | 'week' | 'month';
   startDate: string;
   endDate: string;

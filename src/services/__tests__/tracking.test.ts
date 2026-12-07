@@ -7,6 +7,8 @@ import {
   readDate,
   resetTracking,
   trackingDays,
+  trackingColumns,
+  deleteTrackingColumn,
 } from '../tracking';
 const folder = (
   mode: 'week' | 'month' | 'range',
@@ -175,4 +177,36 @@ test('copies once per other column with independent IDs, preserving original dat
   expect(copyTrackingTask(tasks, original.id, [], () => 'unused', 100)).toBe(
     tasks,
   );
+});
+
+test('deleting a column removes its tasks and preserves the original indices of other days', () => {
+  const original = folder('week', '2026-12-07', '2026-12-13');
+  original.tasks.push({ ...original.tasks[0], id: 'other', trackingDay: 2 });
+  const deleted = deleteTrackingColumn(original, 0);
+  expect(deleted.tasks).toEqual([original.tasks[1]]);
+  expect(deleted.schedule?.deletedDays).toEqual([0]);
+  expect(trackingColumns(deleted.schedule!)[0]).toEqual({
+    day: '2026-12-08',
+    index: 1,
+  });
+  expect(deleted.tasks[0].trackingDay).toBe(2);
+  expect(deleteTrackingColumn(deleted, 0)).toBe(deleted);
+  expect(deleteTrackingColumn(deleted, -1)).toBe(deleted);
+  const restored = JSON.parse(JSON.stringify(deleted));
+  expect(trackingColumns(restored.schedule)).toHaveLength(6);
+  const nextWeek = resetTracking([restored], '2026-12-14')[0];
+  expect(nextWeek.schedule?.deletedDays).toEqual([0]);
+  expect(trackingColumns(nextWeek.schedule!)[0]).toEqual({
+    day: '2026-12-15',
+    index: 1,
+  });
+});
+
+test('all columns can be deleted, including empty columns in a fixed range', () => {
+  let current = folder('range', '2026-12-07', '2026-12-08');
+  current = deleteTrackingColumn(current, 0);
+  current = deleteTrackingColumn(current, 1);
+  expect(current.tasks).toEqual([]);
+  expect(trackingColumns(current.schedule!)).toEqual([]);
+  expect(resetTracking([current], '2026-12-20')[0]).toBe(current);
 });

@@ -1,2 +1,2 @@
-Trong trang task theo dõi, thực hiện:
-Modal thêm công việc chỗ input để chọn các ngày thiết kế giao diện cho to lên chút, input to lên có border bottom ngang cách các ngày ô input đổi qua bị trí bên phải
+Trong trang task theo dõi:
+Mỗi cột thêm nút xoá, bấm vào nó có thể xoá cột đi, xoá cột đó đi rồi thì cũng là xoá các task trong cột đó

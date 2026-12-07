@@ -21,6 +21,8 @@ import {
   transferTrackingTask,
   copyTrackingTask,
   trackingDays,
+  trackingColumns,
+  deleteTrackingColumn,
 } from '../services/tracking';
 import {
   DateTracker,
@@ -394,22 +396,35 @@ function useTaskState() {
       const taskId = uid();
       updateTasks(
         folderId,
-        ts => [
-          ...ts,
-          {
-            id: taskId,
-            taskType,
-            text: text.trim(),
-            trackingDay,
-            plannedDay:
-              folderId === PLANNED_ID ? plannedDay ?? localDay() : undefined,
-            dailyDate: taskType === 'daily' ? localDay() : undefined,
-            dueDay,
-            isDone: false,
-            order: Math.max(-1, ...ts.map(t => t.order)) + 1,
-            createdAt: Date.now(),
-          },
-        ],
+        ts => {
+          const target = current.current.folders.find(
+            folder => folder.id === folderId,
+          );
+          if (
+            target?.type === 'tracking' &&
+            target.schedule &&
+            !trackingColumns(target.schedule).some(
+              column => column.index === trackingDay,
+            )
+          )
+            return ts;
+          return [
+            ...ts,
+            {
+              id: taskId,
+              taskType,
+              text: text.trim(),
+              trackingDay,
+              plannedDay:
+                folderId === PLANNED_ID ? plannedDay ?? localDay() : undefined,
+              dailyDate: taskType === 'daily' ? localDay() : undefined,
+              dueDay,
+              isDone: false,
+              order: Math.max(-1, ...ts.map(t => t.order)) + 1,
+              createdAt: Date.now(),
+            },
+          ];
+        },
         position === undefined ? undefined : { taskId, position },
       );
     },
@@ -470,6 +485,12 @@ function useTaskState() {
           ? ts.filter(t => !t.isDone)
           : ts.map(t => ({ ...t, isDone: action === 'done' })),
       ),
+    deleteTrackingColumn: (folderId: string, day: number) =>
+      setFolders(fs =>
+        fs.map(folder =>
+          folder.id === folderId ? deleteTrackingColumn(folder, day) : folder,
+        ),
+      ),
     copyTracking: (folderId: string, id: string, days: number[]) =>
       setFolders(fs => {
         const folder = fs.find(item => item.id === folderId);
@@ -485,7 +506,10 @@ function useTaskState() {
           copyTrackingTask(
             tasks,
             id,
-            days.filter(day => day < dayCount),
+            days.filter(
+              day =>
+                day < dayCount && !folder.schedule!.deletedDays?.includes(day),
+            ),
             uid,
             Date.now(),
           ),
@@ -505,6 +529,7 @@ function useTaskState() {
           !Number.isInteger(day) ||
           day < 0 ||
           day >= trackingDays(folder.schedule).length ||
+          folder.schedule.deletedDays?.includes(day) ||
           (folder.schedule.mode === 'range' &&
             localDay() > folder.schedule.endDate)
         )

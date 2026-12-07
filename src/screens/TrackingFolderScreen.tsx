@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import {
   ArrowUp,
@@ -16,12 +17,13 @@ import {
   MoreHorizontal,
   Info,
   Plus,
+  Trash2,
 } from 'lucide-react-native';
 import { useTasks } from '../context/TaskContext';
 import { Folder, TaskItem } from '../types/task';
 import { formatDueDay } from '../services/dueDay';
 import { localDay } from '../services/storageService';
-import { readDate, trackingDays } from '../services/tracking';
+import { readDate, trackingColumns } from '../services/tracking';
 import { Button, IconButton, Sheet, styles, theme } from '../components/ui';
 import { TaskFormModal } from '../components/TaskFormModal';
 import { DraggableTaskCard } from '../components/DraggableTaskCard';
@@ -44,8 +46,11 @@ export function TrackingFolderScreen({
     moveTracking,
     transferTracking,
     copyTracking,
+    deleteTrackingColumn,
     updateSelectedTasks,
   } = useTasks();
+  const { fontScale } = useWindowDimensions();
+  const headerHeight = Math.max(110, Math.ceil(82 * fontScale + 24));
   const [dragging, setDragging] = useState(false);
   const horizontalScroll = useRef<React.ElementRef<typeof ScrollView>>(null);
   const scrollX = useRef(0);
@@ -70,9 +75,14 @@ export function TrackingFolderScreen({
   const findDropTarget = (task: TaskItem, offset: number, dx = 0) => {
     const layout = cardLayouts.current.get(task.id);
     if (!layout || task.trackingDay === undefined) return;
-    const dayCount = trackingDays(folder.schedule!).length;
-    const day = Math.floor((task.trackingDay * 260 + 130 + dx) / 260);
-    if (day < 0 || day >= dayCount) return;
+    const visible = trackingColumns(folder.schedule!);
+    const sourcePosition = visible.findIndex(
+      column => column.index === task.trackingDay,
+    );
+    if (sourcePosition < 0) return;
+    const targetPosition = Math.floor((sourcePosition * 260 + 130 + dx) / 260);
+    const day = visible[targetPosition]?.index;
+    if (day === undefined) return;
     const column = folder.tasks
       .filter(item => item.trackingDay === day && item.id !== task.id)
       .sort((a, b) => a.order - b.order);
@@ -137,7 +147,9 @@ export function TrackingFolderScreen({
     if (!direction) return;
     const max = Math.max(
       0,
-      trackingDays(folder.schedule!).length * 260 + 32 - viewport.current.width,
+      trackingColumns(folder.schedule!).length * 260 +
+        32 -
+        viewport.current.width,
     );
     const next = Math.max(0, Math.min(max, scrollX.current + direction * 16));
     if (next === scrollX.current) return;
@@ -192,7 +204,40 @@ export function TrackingFolderScreen({
   const schedule = folder.schedule!;
   const isWeekly = schedule.mode === 'week';
   const ended = schedule.mode === 'range' && localDay() > schedule.endDate;
-  const days = trackingDays(schedule);
+  const columns = trackingColumns(schedule);
+  const confirmDeleteColumn = (index: number, day: string) => {
+    const count = folder.tasks.filter(
+      task => task.trackingDay === index,
+    ).length;
+    Alert.alert(
+      `Xóa cột ${readDate(day).toLocaleDateString('vi-VN', {
+        weekday: 'long',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })}?`,
+      `Toàn bộ ${count} công việc trong cột này sẽ bị xóa. Thao tác này không thể hoàn tác.`,
+      [
+        { text: 'Hủy', style: 'cancel' },
+        {
+          text: 'Xóa cột',
+          style: 'destructive',
+          onPress: () => {
+            deleteTrackingColumn(folder.id, index);
+            setDropPreview(null);
+            setSelectedIds(ids =>
+              ids.filter(
+                id =>
+                  !folder.tasks.some(
+                    task => task.id === id && task.trackingDay === index,
+                  ),
+              ),
+            );
+          },
+        },
+      ],
+    );
+  };
   const editingColumn = editing
     ? folder.tasks
         .filter(task => task.trackingDay === editing.trackingDay)
@@ -234,8 +279,8 @@ export function TrackingFolderScreen({
           )}
           <IconButton
             label="Thêm công việc vào các ngày"
-            disabled={ended || selecting}
-            onPress={() => setAddingDays([0])}
+            disabled={ended || selecting || !columns.length}
+            onPress={() => setAddingDays([columns[0].index])}
           >
             <Plus color={theme.accent} size={24} />
           </IconButton>
@@ -341,6 +386,13 @@ export function TrackingFolderScreen({
           )}
         </View>
       )}
+      {!columns.length && (
+        <View style={styles.content}>
+          <Text style={styles.muted}>
+            Không còn cột ngày nào trong bảng theo dõi này.
+          </Text>
+        </View>
+      )}
       <ScrollView
         ref={horizontalScroll}
         onLayout={() =>
@@ -366,7 +418,7 @@ export function TrackingFolderScreen({
             paddingBottom: 32,
           }}
         >
-          {days.map((day, index) => (
+          {columns.map(({ day, index }) => (
             <View
               key={day}
               style={{
@@ -398,25 +450,30 @@ export function TrackingFolderScreen({
                       12,
                   )
                 }
-                style={[styles.row, screenStyles.dayHeader]}
+                style={[
+                  styles.row,
+                  screenStyles.dayHeader,
+                  { height: headerHeight },
+                ]}
               >
                 <View style={screenStyles.dayHeading}>
                   <Text
                     accessibilityRole="header"
+                    numberOfLines={1}
                     style={screenStyles.dayLabel}
                   >
                     {readDate(day).toLocaleDateString('vi-VN', {
                       weekday: 'long',
                     })}
                   </Text>
-                  <Text style={screenStyles.dayDate}>
+                  <Text numberOfLines={1} style={screenStyles.dayDate}>
                     {readDate(day).toLocaleDateString('vi-VN', {
                       day: '2-digit',
                       month: '2-digit',
                       year: 'numeric',
                     })}
                   </Text>
-                  <Text style={screenStyles.daySummary}>
+                  <Text numberOfLines={2} style={screenStyles.daySummary}>
                     {day === localDay() ? 'Hôm nay · ' : ''}
                     {
                       folder.tasks.filter(
@@ -437,6 +494,13 @@ export function TrackingFolderScreen({
                   onPress={() => setAddingDays([index])}
                 >
                   <Plus color={theme.accentInk} size={24} />
+                </IconButton>
+                <IconButton
+                  label={`Xóa cột ngày ${day}`}
+                  disabled={selecting || dragging}
+                  onPress={() => confirmDeleteColumn(index, day)}
+                >
+                  <Trash2 color={theme.accentInk} size={21} />
                 </IconButton>
               </View>
               {folder.tasks
@@ -615,11 +679,11 @@ export function TrackingFolderScreen({
           <View style={[styles.row, { flexWrap: 'wrap' }]}>
             <Button
               label="Chọn tất cả ngày"
-              onPress={() => setAddingDays(days.map((_, index) => index))}
+              onPress={() => setAddingDays(columns.map(column => column.index))}
             />
             <Button label="Bỏ chọn ngày" onPress={() => setAddingDays([])} />
           </View>
-          {days.map((day, index) => (
+          {columns.map(({ day, index }) => (
             <Pressable
               key={day}
               accessibilityRole="checkbox"
@@ -720,7 +784,7 @@ export function TrackingFolderScreen({
               <Text style={styles.muted}>
                 Chọn ngày/thứ để chuyển công việc đến cuối cột đó.
               </Text>
-              {days.map((day, index) => (
+              {columns.map(({ day, index }) => (
                 <Button
                   key={day}
                   label={`${readDate(day).toLocaleDateString('vi-VN', {
@@ -775,7 +839,7 @@ export function TrackingFolderScreen({
               }
             >
               <Text style={styles.text}>Chọn các cột để copy công việc</Text>
-              {days.map((day, index) =>
+              {columns.map(({ day, index }) =>
                 index === editing.trackingDay ? null : (
                   <Pressable
                     key={day}
@@ -918,11 +982,15 @@ const screenStyles = StyleSheet.create({
   },
   completionCircle: { borderRadius: 12 },
   selectionCheckbox: { borderRadius: 3 },
-  dayHeading: { flex: 1, gap: 3 },
-  dayDate: { color: theme.accentInk, fontSize: 14, fontWeight: '600' },
+  dayHeading: { flex: 1, minWidth: 0, gap: 3 },
+  dayDate: {
+    color: theme.accentInk,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+  },
   daySummary: { color: theme.accentInk, fontSize: 12, lineHeight: 18 },
   dayHeader: {
-    minHeight: 72,
     paddingHorizontal: 10,
     paddingVertical: 8,
     marginTop: -10,
@@ -933,7 +1001,6 @@ const screenStyles = StyleSheet.create({
     borderBottomColor: theme.danger,
   },
   dayLabel: {
-    flex: 1,
     color: theme.accentInk,
     fontSize: 18,
     lineHeight: 26,

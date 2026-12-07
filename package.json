@@ -7,7 +7,10 @@
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
-    "test": "jest"
+    "test": "jest",
+    "postinstall": "node scripts/patch-ios-frameworks.cjs",
+    "ios:repair": "node scripts/repair-ios-frameworks.cjs",
+    "test:ios-frameworks": "node --test scripts/tests/ios-framework-recovery.cjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^3.1.1",

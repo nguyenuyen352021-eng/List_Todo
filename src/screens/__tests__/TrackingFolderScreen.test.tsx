@@ -10,6 +10,7 @@ import { Folder } from '../../types/task';
 const mockActions = {
   transferTracking: jest.fn(),
   copyTracking: jest.fn(),
+  deleteTrackingColumn: jest.fn(),
   addTask: jest.fn(),
   updateSelectedTasks: jest.fn(),
 };
@@ -282,5 +283,104 @@ test('copies to multiple chosen columns only after Done, and clears selection on
   expect(copySheet()).toBeUndefined();
   expect(tree!.root.findByType(TaskFormModal)).toBeDefined();
   expect(mockActions.copyTracking).toHaveBeenCalledTimes(1);
+  act(() => tree!.unmount());
+});
+
+test('asks for confirmation before deleting a column and all its tasks', () => {
+  const alert = jest.spyOn(Alert, 'alert');
+  let tree: ReturnType<typeof create>;
+  act(() => {
+    tree = create(<TrackingFolderScreen folder={folder} onBack={jest.fn()} />);
+  });
+  act(() =>
+    tree!.root
+      .findAllByType(IconButton)
+      .find(x => x.props.label === 'Xóa cột ngày 2026-12-08')!
+      .props.onPress(),
+  );
+  expect(mockActions.deleteTrackingColumn).not.toHaveBeenCalled();
+  expect(alert.mock.calls[0][1]).toContain('1 công việc');
+  expect(alert.mock.calls[0][2]!.find(x => x.text === 'Hủy')!.style).toBe(
+    'cancel',
+  );
+  act(() =>
+    alert.mock.calls[0][2]!.find(x => x.text === 'Xóa cột')!.onPress!(),
+  );
+  expect(mockActions.deleteTrackingColumn).toHaveBeenCalledWith('tracking', 1);
+  act(() => tree!.unmount());
+});
+
+test('deleted columns are omitted from task pickers and dragging uses visible column positions', () => {
+  const updated = {
+    ...folder,
+    schedule: { ...folder.schedule!, deletedDays: [1] },
+    tasks: folder.tasks.filter(task => task.trackingDay !== 1),
+  };
+  let tree: ReturnType<typeof create>;
+  act(() => {
+    tree = create(<TrackingFolderScreen folder={updated} onBack={jest.fn()} />);
+  });
+  expect(
+    tree!.root
+      .findAllByType(IconButton)
+      .some(x => x.props.label === 'Xóa cột ngày 2026-12-08'),
+  ).toBe(false);
+  const card = () => tree!.root.findAllByType(DraggableTaskCard)[0];
+  act(() => card().props.onMeasure(71, 88));
+  act(() => card().props.onDraggingChange(true));
+  act(() => card().props.onDrop(0, 260));
+  expect(mockActions.transferTracking).toHaveBeenLastCalledWith(
+    'tracking',
+    'task-0',
+    2,
+    0,
+  );
+  act(() => card().props.onDraggingChange(false));
+  act(() =>
+    tree!.root
+      .findAllByType(IconButton)
+      .find(x => x.props.label === 'Thêm công việc vào các ngày')!
+      .props.onPress(),
+  );
+  expect(
+    tree!.root.findAll(
+      x => x.props.accessibilityLabel === 'Thêm vào ngày 2026-12-08',
+    ),
+  ).toHaveLength(0);
+  act(() => tree!.root.findByType(TaskFormModal).props.onClose());
+  act(() =>
+    tree!.root
+      .findAll(x => !!x.props.onPress)
+      .find(x => x.props.accessibilityLabel === 'Sửa: Task 0')!
+      .props.onPress(),
+  );
+  act(() =>
+    tree!.root
+      .findAllByType(Button)
+      .find(x => x.props.label === 'Copy qua cột khác')!
+      .props.onPress(),
+  );
+  expect(
+    tree!.root.findAll(
+      x => x.props.accessibilityLabel === 'Copy vào ngày 2026-12-08',
+    ),
+  ).toHaveLength(0);
+  act(() =>
+    tree!.root
+      .findAllByType(Sheet)
+      .find(x => x.props.title === 'Copy qua cột khác')!
+      .props.onClose(),
+  );
+  act(() =>
+    tree!.root
+      .findAllByType(Button)
+      .find(x => x.props.label === 'Di chuyển đến cột')!
+      .props.onPress(),
+  );
+  expect(
+    tree!.root
+      .findAllByType(Button)
+      .some(x => x.props.label.includes('08/12/2026')),
+  ).toBe(false);
   act(() => tree!.unmount());
 });
