@@ -1,6 +1,8 @@
 import { Folder } from '../../types/task';
 import {
   moveTrackingTask,
+  transferTrackingTask,
+  copyTrackingTask,
   periodSchedule,
   readDate,
   resetTracking,
@@ -105,4 +107,72 @@ test('reordering stays inside the column and includes completed tasks', () => {
       .map(task => task.id),
   ).toEqual(['first', 'second']);
   expect(moveTrackingTask(restored, 'second', 1)).toBe(restored);
+});
+
+test('transfers the original task into an ordered destination and preserves its data', () => {
+  const original = folder('week', '', '').tasks[0];
+  const tasks = [
+    original,
+    { ...original, id: 'first', trackingDay: 1, order: 5 },
+    { ...original, id: 'second', trackingDay: 1, order: 9 },
+  ];
+  const moved = transferTrackingTask(tasks, original.id, 1, 1);
+  expect(
+    moved
+      .filter(task => task.trackingDay === 1)
+      .sort((a, b) => a.order - b.order)
+      .map(task => task.id),
+  ).toEqual(['first', 'task', 'second']);
+  expect(moved.find(task => task.id === 'task')).toEqual({
+    ...original,
+    trackingDay: 1,
+    order: 1,
+  });
+  expect(moved).toHaveLength(tasks.length);
+  expect(tasks[0]).toBe(original);
+  const empty = transferTrackingTask(moved, 'task', 2);
+  expect(empty.find(task => task.id === 'task')).toMatchObject({
+    trackingDay: 2,
+    order: 0,
+  });
+  expect(transferTrackingTask(tasks, 'missing', 2)).toBe(tasks);
+  expect(transferTrackingTask(tasks, 'task', -1)).toBe(tasks);
+});
+
+test('copies once per other column with independent IDs, preserving original data and column order', () => {
+  const original = {
+    ...folder('week', '', '').tasks[0],
+    taskType: 'daily' as const,
+    dueDay: '2026-12-10',
+  };
+  const existing = { ...original, id: 'existing', trackingDay: 1, order: 8 };
+  const tasks = [original, existing];
+  let sequence = 0;
+  const copied = copyTrackingTask(
+    tasks,
+    original.id,
+    [0, 1, 1, 2, -1, 1.5],
+    () => `copy-${++sequence}`,
+    100,
+  );
+  expect(copied).toHaveLength(4);
+  expect(copied[0]).toBe(original);
+  expect(copied[1]).toBe(existing);
+  expect(copied[2]).toMatchObject({
+    id: 'copy-1',
+    trackingDay: 1,
+    order: 9,
+    text: original.text,
+    isDone: true,
+    taskType: 'daily',
+    dueDay: original.dueDay,
+    createdAt: 100,
+  });
+  expect(copied[3]).toMatchObject({ id: 'copy-2', trackingDay: 2, order: 0 });
+  expect(copyTrackingTask(tasks, 'missing', [1], () => 'unused', 100)).toBe(
+    tasks,
+  );
+  expect(copyTrackingTask(tasks, original.id, [], () => 'unused', 100)).toBe(
+    tasks,
+  );
 });

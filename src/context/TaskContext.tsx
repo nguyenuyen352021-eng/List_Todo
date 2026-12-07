@@ -16,7 +16,12 @@ import React, {
   useState,
 } from 'react';
 import { AppState } from 'react-native';
-import { moveTrackingTask } from '../services/tracking';
+import {
+  moveTrackingTask,
+  transferTrackingTask,
+  copyTrackingTask,
+  trackingDays,
+} from '../services/tracking';
 import {
   DateTracker,
   Folder,
@@ -161,8 +166,7 @@ function useTaskState() {
         };
       });
       const folder = fs.find(item => item.id === id);
-      const linksPlannedTask =
-        id === PLANNED_ID || folder?.isDefaultMyDay;
+      const linksPlannedTask = id === PLANNED_ID || folder?.isDefaultMyDay;
       if (!linksPlannedTask) {
         return updatedFolders;
       }
@@ -172,51 +176,82 @@ function useTaskState() {
         return updatedFolders;
       }
       const changedFolder = updatedFolders.find(item => item.id === id)!;
-      const changedById = new Map(changedFolder.tasks.map(task => [task.id, task]));
-      const oldById = new Map((fs.find(item => item.id === id)?.tasks ?? []).map(task => [task.id, task]));
-      const linkedCopies = myDay.tasks.filter(task => task.sourceFolderId === PLANNED_ID);
-      const plannedTasks = planned.tasks.filter(task => {
-        const linked = linkedCopies.find(copy => copy.sourceTaskId === task.id);
-        return !linked || id !== PLANNED_ID || changedById.has(task.id);
-      }).map(task => {
-        const linked = linkedCopies.find(copy => copy.sourceTaskId === task.id);
-        if (!linked) return task;
-        const updated = id === PLANNED_ID
-          ? changedById.get(task.id)
-          : changedById.get(linked.id);
-        if (!updated) return task;
-        return {
-          ...task,
-          text: updated.text,
-          isDone: updated.isDone,
-          dueDay: updated.dueDay,
-          taskType: updated.taskType,
-          ...(id === PLANNED_ID ? { plannedDay: updated.plannedDay } : {}),
-        };
-      });
+      const changedById = new Map(
+        changedFolder.tasks.map(task => [task.id, task]),
+      );
+      const oldById = new Map(
+        (fs.find(item => item.id === id)?.tasks ?? []).map(task => [
+          task.id,
+          task,
+        ]),
+      );
+      const linkedCopies = myDay.tasks.filter(
+        task => task.sourceFolderId === PLANNED_ID,
+      );
+      const plannedTasks = planned.tasks
+        .filter(task => {
+          const linked = linkedCopies.find(
+            copy => copy.sourceTaskId === task.id,
+          );
+          return !linked || id !== PLANNED_ID || changedById.has(task.id);
+        })
+        .map(task => {
+          const linked = linkedCopies.find(
+            copy => copy.sourceTaskId === task.id,
+          );
+          if (!linked) return task;
+          const updated =
+            id === PLANNED_ID
+              ? changedById.get(task.id)
+              : changedById.get(linked.id);
+          if (!updated) return task;
+          return {
+            ...task,
+            text: updated.text,
+            isDone: updated.isDone,
+            dueDay: updated.dueDay,
+            taskType: updated.taskType,
+            ...(id === PLANNED_ID ? { plannedDay: updated.plannedDay } : {}),
+          };
+        });
       const myDayTasks = myDay.tasks.flatMap(copy => {
-        if (copy.sourceFolderId !== PLANNED_ID || !copy.sourceTaskId) return [copy];
-        const old = oldById.get(id === PLANNED_ID ? copy.sourceTaskId : copy.id);
+        if (copy.sourceFolderId !== PLANNED_ID || !copy.sourceTaskId)
+          return [copy];
+        const old = oldById.get(
+          id === PLANNED_ID ? copy.sourceTaskId : copy.id,
+        );
         if (!old) return [copy];
         const updated = changedById.get(old.id);
-        if (!updated || (id === PLANNED_ID && updated.plannedDay !== localDay())) return [];
-        return [{
-          ...copy,
-          ...updated,
-          id: copy.id,
-          sourceFolderId: PLANNED_ID,
-          sourceTaskId: copy.sourceTaskId,
-        }];
+        if (
+          !updated ||
+          (id === PLANNED_ID && updated.plannedDay !== localDay())
+        )
+          return [];
+        return [
+          {
+            ...copy,
+            ...updated,
+            id: copy.id,
+            sourceFolderId: PLANNED_ID,
+            sourceTaskId: copy.sourceTaskId,
+          },
+        ];
       });
       const existing = new Set(myDayTasks.map(task => task.sourceTaskId));
       const additions = plannedTasks
-        .filter(task => task.plannedDay === localDay() && !task.isDone && !existing.has(task.id))
+        .filter(
+          task =>
+            task.plannedDay === localDay() &&
+            !task.isDone &&
+            !existing.has(task.id),
+        )
         .map((task, index) => ({
           ...task,
           id: `planned:${task.id}:${localDay()}`,
           sourceFolderId: PLANNED_ID,
           sourceTaskId: task.id,
-          order: Math.max(-1, ...myDayTasks.map(item => item.order)) + index + 1,
+          order:
+            Math.max(-1, ...myDayTasks.map(item => item.order)) + index + 1,
         }));
       return updatedFolders.map(item =>
         item.id === 'my-day'
@@ -435,6 +470,49 @@ function useTaskState() {
           ? ts.filter(t => !t.isDone)
           : ts.map(t => ({ ...t, isDone: action === 'done' })),
       ),
+    copyTracking: (folderId: string, id: string, days: number[]) =>
+      setFolders(fs => {
+        const folder = fs.find(item => item.id === folderId);
+        if (
+          folder?.type !== 'tracking' ||
+          !folder.schedule ||
+          (folder.schedule.mode === 'range' &&
+            localDay() > folder.schedule.endDate)
+        )
+          return fs;
+        const dayCount = trackingDays(folder.schedule).length;
+        return updateFolderTasks(fs, folderId, tasks =>
+          copyTrackingTask(
+            tasks,
+            id,
+            days.filter(day => day < dayCount),
+            uid,
+            Date.now(),
+          ),
+        );
+      }),
+    transferTracking: (
+      folderId: string,
+      id: string,
+      day: number,
+      position?: number,
+    ) =>
+      setFolders(fs => {
+        const folder = fs.find(item => item.id === folderId);
+        if (
+          folder?.type !== 'tracking' ||
+          !folder.schedule ||
+          !Number.isInteger(day) ||
+          day < 0 ||
+          day >= trackingDays(folder.schedule).length ||
+          (folder.schedule.mode === 'range' &&
+            localDay() > folder.schedule.endDate)
+        )
+          return fs;
+        return updateFolderTasks(fs, folderId, tasks =>
+          transferTrackingTask(tasks, id, day, position),
+        );
+      }),
     moveTracking: (folderId: string, id: string, direction: number) =>
       setFolders(fs => {
         const folder = fs.find(f => f.id === folderId);

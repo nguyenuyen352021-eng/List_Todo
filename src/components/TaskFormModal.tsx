@@ -13,12 +13,14 @@ export function TaskFormModal({
   onSave,
   children,
   hideDueDay = false,
+  saveDisabled = false,
   initialPosition = 1,
 }: {
   task?: TaskItem;
   initialPosition?: number;
   defaultTaskType?: TaskType;
   hideDueDay?: boolean;
+  saveDisabled?: boolean;
   onClose: () => void;
   onSave: (
     text: string,
@@ -52,7 +54,9 @@ export function TaskFormModal({
         <Button
           variant="primary"
           label={task ? 'Lưu thay đổi' : 'Thêm công việc'}
-          disabled={!text.trim() || invalidDate || invalidPosition}
+          disabled={
+            saveDisabled || !text.trim() || invalidDate || invalidPosition
+          }
           onPress={() =>
             onSave(
               text.trim(),

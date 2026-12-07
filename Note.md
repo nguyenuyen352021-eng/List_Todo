@@ -1,2 +1,2 @@
-Trong tab danh sách thực hiện khi swap một thư mục thì nó sẽ hiện button action bên dưới: edit, xoá, ẩn.
-Các thư mục thuộc system thì không có nút xoá
+Trong trang task theo dõi, thực hiện:
+Modal thêm công việc chỗ input để chọn các ngày thiết kế giao diện cho to lên chút, input to lên có border bottom ngang cách các ngày ô input đổi qua bị trí bên phải

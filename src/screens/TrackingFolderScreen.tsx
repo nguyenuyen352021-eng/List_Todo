@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import {
   ArrowUp,
-  ArrowRight,
   CalendarDays,
   ArrowDown,
   Check,
@@ -36,9 +35,29 @@ export function TrackingFolderScreen({
   folder: Folder;
   onBack: () => void;
 }) {
-  const { addTask, editTask, toggle, deleteTask, deleteFolder, moveTracking } =
-    useTasks();
+  const {
+    addTask,
+    editTask,
+    toggle,
+    deleteTask,
+    deleteFolder,
+    moveTracking,
+    transferTracking,
+    copyTracking,
+    updateSelectedTasks,
+  } = useTasks();
   const [dragging, setDragging] = useState(false);
+  const horizontalScroll = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const scrollX = useRef(0);
+  const viewport = useRef({ x: 0, width: 0 });
+  const dragStartScroll = useRef(0);
+  const dragGesture = useRef<{
+    task: TaskItem;
+    dy: number;
+    dx: number;
+    pageX: number;
+  } | null>(null);
+  const [dragScrollOffset, setDragScrollOffset] = useState(0);
   const cardLayouts = useRef(new Map<string, { y: number; height: number }>());
   const [dropPreview, setDropPreview] = useState<{
     taskId: string;
@@ -47,73 +66,126 @@ export function TrackingFolderScreen({
     height: number;
     shifts: Map<string, number>;
   } | null>(null);
-  const findDropTarget = (task: TaskItem, offset: number) => {
-    const column = folder.tasks
-      .filter(item => item.trackingDay === task.trackingDay)
-      .sort((a, b) => a.order - b.order);
-    const from = column.findIndex(item => item.id === task.id);
+  const columnHeaders = useRef(new Map<number, number>());
+  const findDropTarget = (task: TaskItem, offset: number, dx = 0) => {
     const layout = cardLayouts.current.get(task.id);
-    if (!layout || from < 0) {
-      return;
-    }
+    if (!layout || task.trackingDay === undefined) return;
+    const dayCount = trackingDays(folder.schedule!).length;
+    const day = Math.floor((task.trackingDay * 260 + 130 + dx) / 260);
+    if (day < 0 || day >= dayCount) return;
+    const column = folder.tasks
+      .filter(item => item.trackingDay === day && item.id !== task.id)
+      .sort((a, b) => a.order - b.order);
     const center = layout.y + layout.height / 2 + offset;
-    let target = from;
-    column.forEach((item, index) => {
+    const target = column.filter(item => {
       const other = cardLayouts.current.get(item.id);
-      if (!other) {
-        return;
-      }
-      const midpoint = other.y + other.height / 2;
-      if (index > from && center > midpoint) {
-        target = Math.max(target, index);
-      }
-      if (index < from && center < midpoint) {
-        target = Math.min(target, index);
-      }
-    });
-    return { column, from, target, layout };
+      return other && center > other.y + other.height / 2;
+    }).length;
+    const previous =
+      target > 0 ? cardLayouts.current.get(column[target - 1].id) : undefined;
+    const top = previous
+      ? previous.y + previous.height + 8
+      : columnHeaders.current.get(day) ?? 71;
+    return { column, target, layout, day, top };
   };
-  const previewDrop = (task: TaskItem, offset: number) => {
-    const result = findDropTarget(task, offset);
+  const previewDrop = (task: TaskItem, offset: number, dx = 0) => {
+    const result = findDropTarget(task, offset, dx);
     if (!result) {
+      setDropPreview(null);
       return;
     }
-    const { column, from, target, layout } = result;
-    const targetLayout = cardLayouts.current.get(column[target].id)!;
+    const { column, target, layout, day, top } = result;
     const shifts = new Map<string, number>();
-    const distance = layout.height + 8;
-    column.forEach((item, index) => {
-      if (index > from && index <= target) {
-        shifts.set(item.id, -distance);
-      }
-      if (index < from && index >= target) {
-        shifts.set(item.id, distance);
-      }
-    });
+    const from = folder.tasks
+      .filter(item => item.trackingDay === task.trackingDay)
+      .sort((a, b) => a.order - b.order)
+      .findIndex(item => item.id === task.id);
+    if (day === task.trackingDay) {
+      column.forEach((item, index) => {
+        if (index < from && index >= target)
+          shifts.set(item.id, layout.height + 8);
+        if (index >= from && index < target)
+          shifts.set(item.id, -(layout.height + 8));
+      });
+    } else {
+      column
+        .slice(target)
+        .forEach(item => shifts.set(item.id, layout.height + 8));
+    }
+    // Existing cards after the source close its gap in the preview.
+    const adjustedTop =
+      day === task.trackingDay && target > from ? top - layout.height - 8 : top;
     setDropPreview({
       taskId: task.id,
-      column: task.trackingDay!,
+      column: day,
       height: layout.height,
-      top:
-        target > from
-          ? targetLayout.y + targetLayout.height - layout.height
-          : targetLayout.y,
+      top: adjustedTop,
       shifts,
     });
   };
-  const dropTask = (task: TaskItem, offset: number) => {
-    const result = findDropTarget(task, offset);
-    if (!result) {
-      return;
-    }
-    const { from, target } = result;
-    const direction = target > from ? 1 : -1;
-    for (let step = 0; step < Math.abs(target - from); step++) {
-      moveTracking(folder.id, task.id, direction);
-    }
+  const dropTask = (task: TaskItem, offset: number, dx = 0) => {
+    const result = findDropTarget(task, offset, dx);
+    if (result) transferTracking(folder.id, task.id, result.day, result.target);
   };
-  const [addingDay, setAddingDay] = useState<number | null>(null);
+  const autoScrollTick = useRef(() => {});
+  autoScrollTick.current = () => {
+    const gesture = dragGesture.current;
+    if (!gesture || !viewport.current.width) return;
+    const relativeX = gesture.pageX - viewport.current.x;
+    const direction =
+      relativeX < 48 ? -1 : relativeX > viewport.current.width - 48 ? 1 : 0;
+    if (!direction) return;
+    const max = Math.max(
+      0,
+      trackingDays(folder.schedule!).length * 260 + 32 - viewport.current.width,
+    );
+    const next = Math.max(0, Math.min(max, scrollX.current + direction * 16));
+    if (next === scrollX.current) return;
+    scrollX.current = next;
+    horizontalScroll.current?.scrollTo({ x: next, animated: false });
+    const delta = next - dragStartScroll.current;
+    setDragScrollOffset(delta);
+    previewDrop(gesture.task, gesture.dy, gesture.dx + delta);
+  };
+  useEffect(() => {
+    if (!dragging) return;
+    const timer = setInterval(() => autoScrollTick.current(), 32);
+    return () => clearInterval(timer);
+  }, [dragging]);
+  const [addingDays, setAddingDays] = useState<number[] | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const toggleSelection = (id: string) =>
+    setSelectedIds(ids =>
+      ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id],
+    );
+  const finishSelection = () => {
+    setSelectedIds([]);
+    setSelecting(false);
+  };
+  const deleteSelected = () => {
+    const ids = selectedIds.filter(id =>
+      folder.tasks.some(task => task.id === id),
+    );
+    Alert.alert(
+      `Xóa ${ids.length} công việc đã chọn?`,
+      'Thao tác này không thể hoàn tác.',
+      [
+        { text: 'Hủy', style: 'cancel' },
+        {
+          text: 'Xóa',
+          style: 'destructive',
+          onPress: () => {
+            updateSelectedTasks(folder.id, ids, { type: 'delete' });
+            finishSelection();
+          },
+        },
+      ],
+    );
+  };
   const [editing, setEditing] = useState<TaskItem | null>(null);
+  const [copyDays, setCopyDays] = useState<number[] | null>(null);
+  const [choosingColumn, setChoosingColumn] = useState(false);
   const [menu, setMenu] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [editingFolder, setEditingFolder] = useState(false);
@@ -160,6 +232,13 @@ export function TrackingFolderScreen({
               <Info color={theme.accent} size={22} />
             </IconButton>
           )}
+          <IconButton
+            label="Thêm công việc vào các ngày"
+            disabled={ended || selecting}
+            onPress={() => setAddingDays([0])}
+          >
+            <Plus color={theme.accent} size={24} />
+          </IconButton>
           <IconButton label="Thao tác thư mục" onPress={() => setMenu(true)}>
             <MoreHorizontal color={theme.text} size={24} />
           </IconButton>
@@ -198,11 +277,82 @@ export function TrackingFolderScreen({
         </Text>
         {!ended && (
           <Text style={[styles.muted, isWeekly && screenStyles.helperText]}>
-            Nhấn giữ task rồi kéo lên/xuống và thả để sắp xếp vị trí.
+            Vuốt ngang để xem các ngày. Nhấn giữ task rồi kéo để sắp xếp hoặc
+            chuyển sang cột khác.
           </Text>
         )}
       </View>
+      {!ended && (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 8 }}>
+          <Button
+            label={selecting ? 'Hủy chọn' : 'Chọn nhiều'}
+            onPress={() => (selecting ? finishSelection() : setSelecting(true))}
+          />
+          {selecting && (
+            <>
+              <Text style={styles.text}>
+                Đã chọn {selectedIds.length} công việc
+              </Text>
+              <View style={[styles.row, { flexWrap: 'wrap' }]}>
+                <Button
+                  label={
+                    selectedIds.length === folder.tasks.length
+                      ? 'Bỏ chọn tất cả'
+                      : 'Chọn tất cả'
+                  }
+                  onPress={() =>
+                    setSelectedIds(
+                      selectedIds.length === folder.tasks.length
+                        ? []
+                        : folder.tasks.map(task => task.id),
+                    )
+                  }
+                />
+                <Button
+                  label="Hoàn thành"
+                  disabled={!selectedIds.length}
+                  onPress={() => {
+                    updateSelectedTasks(folder.id, selectedIds, {
+                      type: 'completion',
+                      isDone: true,
+                    });
+                    finishSelection();
+                  }}
+                />
+                <Button
+                  label="Bỏ hoàn thành"
+                  disabled={!selectedIds.length}
+                  onPress={() => {
+                    updateSelectedTasks(folder.id, selectedIds, {
+                      type: 'completion',
+                      isDone: false,
+                    });
+                    finishSelection();
+                  }}
+                />
+                <Button
+                  label="Xóa đã chọn"
+                  variant="danger"
+                  disabled={!selectedIds.length}
+                  onPress={deleteSelected}
+                />
+              </View>
+            </>
+          )}
+        </View>
+      )}
       <ScrollView
+        ref={horizontalScroll}
+        onLayout={() =>
+          horizontalScroll.current?.measureInWindow((x, _y, width) => {
+            viewport.current = { x, width };
+          })
+        }
+        onScroll={event => {
+          scrollX.current = event.nativeEvent.contentOffset.x;
+        }}
+        scrollEventThrottle={16}
+        removeClippedSubviews={false}
         horizontal
         scrollEnabled={!dragging}
         contentContainerStyle={{ paddingHorizontal: 16 }}
@@ -220,27 +370,73 @@ export function TrackingFolderScreen({
             <View
               key={day}
               style={{
+                zIndex:
+                  dragging &&
+                  folder.tasks.some(
+                    task =>
+                      task.id === dropPreview?.taskId &&
+                      task.trackingDay === index,
+                  )
+                    ? 10
+                    : 0,
+                minHeight:
+                  dropPreview?.column === index
+                    ? dropPreview.top + dropPreview.height + 18
+                    : undefined,
                 width: 260,
                 borderWidth: 1,
                 borderColor: theme.border,
                 padding: 10,
               }}
             >
-              <View style={[styles.row, { minHeight: 60 }]}>
-                <Text style={[styles.text, { flex: 1, fontWeight: '700' }]}>
-                  {readDate(day).toLocaleDateString('vi-VN', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                    weekday: 'long',
-                  })}
-                </Text>
+              <View
+                onLayout={event =>
+                  columnHeaders.current.set(
+                    index,
+                    event.nativeEvent.layout.y +
+                      event.nativeEvent.layout.height +
+                      12,
+                  )
+                }
+                style={[styles.row, screenStyles.dayHeader]}
+              >
+                <View style={screenStyles.dayHeading}>
+                  <Text
+                    accessibilityRole="header"
+                    style={screenStyles.dayLabel}
+                  >
+                    {readDate(day).toLocaleDateString('vi-VN', {
+                      weekday: 'long',
+                    })}
+                  </Text>
+                  <Text style={screenStyles.dayDate}>
+                    {readDate(day).toLocaleDateString('vi-VN', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                    })}
+                  </Text>
+                  <Text style={screenStyles.daySummary}>
+                    {day === localDay() ? 'Hôm nay · ' : ''}
+                    {
+                      folder.tasks.filter(
+                        task => task.trackingDay === index && task.isDone,
+                      ).length
+                    }
+                    /
+                    {
+                      folder.tasks.filter(task => task.trackingDay === index)
+                        .length
+                    }{' '}
+                    hoàn thành
+                  </Text>
+                </View>
                 <IconButton
                   label={`Thêm task ngày ${day}`}
-                  disabled={ended}
-                  onPress={() => setAddingDay(index)}
+                  disabled={ended || selecting}
+                  onPress={() => setAddingDays([index])}
                 >
-                  <Plus color={theme.accent} size={24} />
+                  <Plus color={theme.accentInk} size={24} />
                 </IconButton>
               </View>
               {folder.tasks
@@ -249,54 +445,95 @@ export function TrackingFolderScreen({
                 .map((task, taskIndex) => (
                   <DraggableTaskCard
                     key={task.id}
-                    onDelete={() => deleteTask(folder.id, task.id)}
-                    disabled={ended}
+                    dragAcrossColumns
+                    dragScrollOffset={dragScrollOffset}
+                    disabled={ended || selecting}
+                    style={
+                      selectedIds.includes(task.id)
+                        ? {
+                            borderColor: theme.accent,
+                            backgroundColor: theme.selected,
+                          }
+                        : undefined
+                    }
                     onDraggingChange={active => {
                       setDragging(active);
                       if (active) {
+                        dragStartScroll.current = scrollX.current;
+                        setDragScrollOffset(0);
                         previewDrop(task, 0);
                       } else {
+                        dragGesture.current = null;
                         setDropPreview(null);
                       }
                     }}
-                    onDragMove={offset => previewDrop(task, offset)}
+                    onDragMove={(offset, dx = 0, pageX = 0) => {
+                      dragGesture.current = { task, dy: offset, dx, pageX };
+                      previewDrop(
+                        task,
+                        offset,
+                        dx + scrollX.current - dragStartScroll.current,
+                      );
+                    }}
                     previewOffset={dropPreview?.shifts.get(task.id) ?? 0}
                     onMeasure={(y, height) =>
                       cardLayouts.current.set(task.id, { y, height })
                     }
-                    onDrop={offset => dropTask(task, offset)}
+                    onDrop={(offset, dx = 0) =>
+                      dropTask(
+                        task,
+                        offset,
+                        dx + scrollX.current - dragStartScroll.current,
+                      )
+                    }
                   >
                     {beginDrag => (
                       <>
                         <Pressable
                           accessibilityRole="checkbox"
-                          accessibilityLabel={`Hoàn thành: ${task.text}`}
-                          accessibilityState={{ checked: task.isDone }}
+                          accessibilityLabel={`${
+                            selecting ? 'Chọn' : 'Hoàn thành'
+                          }: ${task.text}`}
+                          accessibilityState={{
+                            checked: selecting
+                              ? selectedIds.includes(task.id)
+                              : task.isDone,
+                          }}
                           disabled={ended}
-                          onPress={() => toggle(folder.id, task.id)}
+                          onPress={() =>
+                            selecting
+                              ? toggleSelection(task.id)
+                              : toggle(folder.id, task.id)
+                          }
                           style={styles.iconButton}
                         >
                           <View
-                            style={{
-                              width: 24,
-                              height: 24,
-                              borderWidth: 2,
-                              borderColor: theme.accent,
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
+                            style={[
+                              screenStyles.copyCheckbox,
+                              selecting
+                                ? screenStyles.selectionCheckbox
+                                : screenStyles.completionCircle,
+                            ]}
                           >
-                            {task.isDone && (
+                            {(selecting
+                              ? selectedIds.includes(task.id)
+                              : task.isDone) && (
                               <Check size={18} color={theme.accent} />
                             )}
                           </View>
                         </Pressable>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={`Sửa: ${task.text}`}
+                          accessibilityLabel={`${selecting ? 'Chọn' : 'Sửa'}: ${
+                            task.text
+                          }`}
                           disabled={ended}
-                          onPress={() => setEditing(task)}
-                          onLongPress={beginDrag}
+                          onPress={() =>
+                            selecting
+                              ? toggleSelection(task.id)
+                              : setEditing(task)
+                          }
+                          onLongPress={selecting ? undefined : beginDrag}
                           delayLongPress={350}
                           style={{
                             flex: 1,
@@ -349,33 +586,86 @@ export function TrackingFolderScreen({
           ))}
         </ScrollView>
       </ScrollView>
-      {addingDay !== null && (
+      {addingDays !== null && (
         <TaskFormModal
           hideDueDay
+          saveDisabled={!addingDays.length}
           initialPosition={
-            folder.tasks.filter(t => t.trackingDay === addingDay).length + 1
+            folder.tasks.filter(t => t.trackingDay === addingDays[0]).length + 1
           }
-          onClose={() => setAddingDay(null)}
+          onClose={() => setAddingDays(null)}
           onSave={(text, dueDay, taskType, position) => {
-            addTask(
-              folder.id,
-              text,
-              null,
-              addingDay,
-              undefined,
-              taskType,
-              position,
+            addingDays.forEach(day =>
+              addTask(
+                folder.id,
+                text,
+                null,
+                day,
+                undefined,
+                taskType,
+                position,
+              ),
             );
-            setAddingDay(null);
+            setAddingDays(null);
           }}
-        />
+        >
+          <Text style={styles.text}>
+            Thêm vào các ngày (chọn ít nhất một ngày)
+          </Text>
+          <View style={[styles.row, { flexWrap: 'wrap' }]}>
+            <Button
+              label="Chọn tất cả ngày"
+              onPress={() => setAddingDays(days.map((_, index) => index))}
+            />
+            <Button label="Bỏ chọn ngày" onPress={() => setAddingDays([])} />
+          </View>
+          {days.map((day, index) => (
+            <Pressable
+              key={day}
+              accessibilityRole="checkbox"
+              accessibilityLabel={`Thêm vào ngày ${day}`}
+              accessibilityState={{ checked: addingDays.includes(index) }}
+              onPress={() =>
+                setAddingDays(current =>
+                  current?.includes(index)
+                    ? current.filter(item => item !== index)
+                    : [...(current ?? []), index],
+                )
+              }
+              style={screenStyles.addDayRow}
+            >
+              <Text style={screenStyles.addDayLabel}>
+                {readDate(day).toLocaleDateString('vi-VN', {
+                  weekday: 'long',
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                })}
+              </Text>
+              <View
+                style={[
+                  screenStyles.addDayCheckbox,
+                  addingDays.includes(index) && screenStyles.addDayChecked,
+                ]}
+              >
+                {addingDays.includes(index) && (
+                  <Check size={22} color={theme.accentInk} />
+                )}
+              </View>
+            </Pressable>
+          ))}
+        </TaskFormModal>
       )}
       {editing && (
         <TaskFormModal
           hideDueDay
           task={editing}
           initialPosition={editingIndex + 1}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null);
+            setChoosingColumn(false);
+            setCopyDays(null);
+          }}
           onSave={(text, dueDay, taskType, position) => {
             editTask(
               folder.id,
@@ -387,6 +677,8 @@ export function TrackingFolderScreen({
               position,
             );
             setEditing(null);
+            setCopyDays(null);
+            setChoosingColumn(false);
           }}
         >
           <View style={[styles.row, { marginBottom: 12 }]}>
@@ -412,6 +704,115 @@ export function TrackingFolderScreen({
               Vị trí {editingIndex + 1}/{editingColumn.length}
             </Text>
           </View>
+          <Button
+            label="Di chuyển đến cột"
+            disabled={ended}
+            onPress={() => {
+              setCopyDays(null);
+              setChoosingColumn(value => !value);
+            }}
+          />
+          {choosingColumn && (
+            <Sheet
+              title="Di chuyển đến cột"
+              onClose={() => setChoosingColumn(false)}
+            >
+              <Text style={styles.muted}>
+                Chọn ngày/thứ để chuyển công việc đến cuối cột đó.
+              </Text>
+              {days.map((day, index) => (
+                <Button
+                  key={day}
+                  label={`${readDate(day).toLocaleDateString('vi-VN', {
+                    weekday: 'long',
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                  })}${index === editing.trackingDay ? ' · Cột hiện tại' : ''}`}
+                  disabled={ended || index === editing.trackingDay}
+                  onPress={() => {
+                    if (ended || index === editing.trackingDay) return;
+                    transferTracking(folder.id, editing.id, index);
+                    setEditing(current =>
+                      current ? { ...current, trackingDay: index } : null,
+                    );
+                    setChoosingColumn(false);
+                  }}
+                />
+              ))}
+              <Button
+                label="Hủy di chuyển"
+                onPress={() => setChoosingColumn(false)}
+              />
+            </Sheet>
+          )}
+          <Button
+            label="Copy qua cột khác"
+            disabled={ended}
+            onPress={() => {
+              setChoosingColumn(false);
+              setCopyDays(current => (current === null ? [] : null));
+            }}
+          />
+          {copyDays !== null && (
+            <Sheet
+              title="Copy qua cột khác"
+              onClose={() => setCopyDays(null)}
+              footer={
+                <View style={styles.row}>
+                  <Button label="Hủy copy" onPress={() => setCopyDays(null)} />
+                  <Button
+                    label="Xong"
+                    variant="primary"
+                    disabled={ended || !copyDays.length}
+                    onPress={() => {
+                      if (ended || !copyDays.length) return;
+                      copyTracking(folder.id, editing.id, copyDays);
+                      setCopyDays(null);
+                    }}
+                  />
+                </View>
+              }
+            >
+              <Text style={styles.text}>Chọn các cột để copy công việc</Text>
+              {days.map((day, index) =>
+                index === editing.trackingDay ? null : (
+                  <Pressable
+                    key={day}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`Copy vào ngày ${day}`}
+                    accessibilityState={{
+                      checked: copyDays.includes(index),
+                      disabled: ended,
+                    }}
+                    disabled={ended}
+                    onPress={() =>
+                      setCopyDays(current =>
+                        current?.includes(index)
+                          ? current.filter(item => item !== index)
+                          : [...(current ?? []), index],
+                      )
+                    }
+                    style={[styles.row, { paddingVertical: 12 }]}
+                  >
+                    <View style={screenStyles.copyCheckbox}>
+                      {copyDays.includes(index) && (
+                        <Check size={18} color={theme.accent} />
+                      )}
+                    </View>
+                    <Text style={styles.text}>
+                      {readDate(day).toLocaleDateString('vi-VN', {
+                        weekday: 'long',
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                      })}
+                    </Text>
+                  </Pressable>
+                ),
+              )}
+            </Sheet>
+          )}
           <Button
             label="Xóa công việc"
             variant="danger"
@@ -480,19 +881,60 @@ export function TrackingFolderScreen({
 }
 
 const screenStyles = StyleSheet.create({
+  addDayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    minHeight: 72,
+    paddingVertical: 18,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border,
+  },
+  addDayLabel: {
+    flex: 1,
+    color: theme.text,
+    fontSize: 17,
+    lineHeight: 26,
+    fontWeight: '600',
+  },
+  addDayCheckbox: {
+    width: 32,
+    height: 32,
+    borderWidth: 2,
+    borderColor: theme.accent,
+    borderRadius: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addDayChecked: { backgroundColor: theme.accent },
+  copyCheckbox: {
+    width: 24,
+    height: 24,
+    borderWidth: 2,
+    borderColor: theme.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  completionCircle: { borderRadius: 12 },
+  selectionCheckbox: { borderRadius: 3 },
+  dayHeading: { flex: 1, gap: 3 },
+  dayDate: { color: theme.accentInk, fontSize: 14, fontWeight: '600' },
+  daySummary: { color: theme.accentInk, fontSize: 12, lineHeight: 18 },
   dayHeader: {
     minHeight: 72,
     paddingHorizontal: 10,
     paddingVertical: 8,
+    marginTop: -10,
+    marginHorizontal: -10,
     marginBottom: 12,
-    backgroundColor: theme.selected,
-    borderRadius: 12,
-    borderBottomWidth: 3,
-    borderBottomColor: theme.accent,
+    backgroundColor: theme.accent,
+    borderBottomWidth: 2,
+    borderBottomColor: theme.danger,
   },
   dayLabel: {
     flex: 1,
-    color: theme.accent,
+    color: theme.accentInk,
     fontSize: 18,
     lineHeight: 26,
     fontWeight: '800',

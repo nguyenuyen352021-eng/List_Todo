@@ -86,3 +86,59 @@ export function moveTrackingTask(
     orders.has(item.id) ? { ...item, order: orders.get(item.id)! } : item,
   );
 }
+
+// Move the existing task rather than creating a copy. Position is zero-based.
+export function transferTrackingTask(
+  tasks: TaskItem[],
+  id: string,
+  day: number,
+  position?: number,
+): TaskItem[] {
+  const task = tasks.find(item => item.id === id);
+  if (!task || !Number.isInteger(day) || day < 0) return tasks;
+  const destination = tasks
+    .filter(item => item.trackingDay === day && item.id !== id)
+    .sort((a, b) => a.order - b.order);
+  const index =
+    position === undefined
+      ? destination.length
+      : Math.max(0, Math.min(destination.length, position));
+  destination.splice(index, 0, { ...task, trackingDay: day });
+  const updated = new Map(
+    destination.map((item, order) => [item.id, { ...item, order }]),
+  );
+  return tasks.map(item => updated.get(item.id) ?? item);
+}
+
+export function copyTrackingTask(
+  tasks: TaskItem[],
+  id: string,
+  days: number[],
+  createId: () => string,
+  now: number,
+): TaskItem[] {
+  const source = tasks.find(task => task.id === id);
+  if (!source) return tasks;
+  const targets = [...new Set(days)].filter(
+    day => Number.isInteger(day) && day >= 0 && day !== source.trackingDay,
+  );
+  if (!targets.length) return tasks;
+  return [
+    ...tasks,
+    ...targets.map(day => ({
+      ...source,
+      id: createId(),
+      trackingDay: day,
+      order:
+        Math.max(
+          -1,
+          ...tasks
+            .filter(task => task.trackingDay === day)
+            .map(task => task.order),
+        ) + 1,
+      createdAt: now,
+      sourceFolderId: null,
+      sourceTaskId: undefined,
+    })),
+  ];
+}
