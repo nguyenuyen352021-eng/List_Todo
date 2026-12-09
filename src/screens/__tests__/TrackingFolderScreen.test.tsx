@@ -384,3 +384,47 @@ test('deleted columns are omitted from task pickers and dragging uses visible co
   ).toBe(false);
   act(() => tree!.unmount());
 });
+
+test('uses each column scroll offset when dropping between columns', () => {
+  let tree: ReturnType<typeof create>;
+  act(() => {
+    tree = create(<TrackingFolderScreen folder={folder} onBack={jest.fn()} />);
+  });
+  const card = () => tree!.root.findAllByType(DraggableTaskCard)[0];
+  act(() => {
+    card().props.onMeasure(200, 80);
+    tree!.root.findAllByType(DraggableTaskCard)[1].props.onMeasure(200, 80);
+    tree!.root
+      .findByProps({ testID: 'tracking-column-scroll-0' })
+      .props.onScroll({
+        nativeEvent: { contentOffset: { y: 150 } },
+      });
+    tree!.root
+      .findByProps({ testID: 'tracking-column-scroll-1' })
+      .props.onScroll({
+        nativeEvent: { contentOffset: { y: 20 } },
+      });
+  });
+  act(() => card().props.onDraggingChange(true));
+  expect(
+    tree!.root.findByProps({ testID: 'tracking-page-scroll' }).props
+      .scrollEnabled,
+  ).toBe(false);
+  expect(
+    tree!.root.findByProps({ testID: 'tracking-column-scroll-1' }).props
+      .scrollEnabled,
+  ).toBe(false);
+  act(() => card().props.onDrop(0, 260));
+  expect(mockActions.transferTracking).toHaveBeenLastCalledWith(
+    'tracking',
+    'task-0',
+    1,
+    0,
+  );
+  act(() => card().props.onDraggingChange(false));
+  expect(
+    tree!.root.findByProps({ testID: 'tracking-page-scroll' }).props
+      .scrollEnabled,
+  ).toBe(true);
+  act(() => tree!.unmount());
+});
