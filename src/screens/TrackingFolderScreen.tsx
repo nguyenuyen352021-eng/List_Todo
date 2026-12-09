@@ -253,6 +253,49 @@ export function TrackingFolderScreen({
   const editingIndex = editingColumn.findIndex(task => task.id === editing?.id);
   return (
     <View style={styles.screen}>
+      <View
+        style={[
+          styles.content,
+          { paddingBottom: 8 },
+          isWeekly && screenStyles.compactHeader,
+        ]}
+      >
+        <View style={styles.row}>
+          <IconButton label="Về danh sách" onPress={onBack}>
+            <ChevronLeft color={theme.text} size={24} />
+          </IconButton>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            style={[
+              styles.title,
+              { flex: 1 },
+              isWeekly && screenStyles.centeredTitle,
+            ]}
+          >
+            {folder.name}
+          </Text>
+          {!!folder.description?.trim() && (
+            <IconButton
+              label={`Thông tin thư mục ${folder.name}`}
+              onPress={() => setShowInfo(true)}
+            >
+              <Info color={theme.accent} size={22} />
+            </IconButton>
+          )}
+          <IconButton
+            label="Thêm công việc vào các ngày"
+            disabled={ended || selecting || !columns.length}
+            onPress={() => setAddingDays([columns[0].index])}
+          >
+            <Plus color={theme.accent} size={24} />
+          </IconButton>
+          <IconButton label="Thao tác thư mục" onPress={() => setMenu(true)}>
+            <MoreHorizontal color={theme.text} size={24} />
+          </IconButton>
+        </View>
+      </View>
       <ScrollView
         testID="tracking-page-scroll"
         showsVerticalScrollIndicator={false}
@@ -268,41 +311,6 @@ export function TrackingFolderScreen({
             isWeekly && screenStyles.compactHeader,
           ]}
         >
-          <View style={styles.row}>
-            <IconButton label="Về danh sách" onPress={onBack}>
-              <ChevronLeft color={theme.text} size={24} />
-            </IconButton>
-            <Text
-              accessibilityRole="header"
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              style={[
-                styles.title,
-                { flex: 1 },
-                isWeekly && screenStyles.centeredTitle,
-              ]}
-            >
-              {folder.name}
-            </Text>
-            {!!folder.description?.trim() && (
-              <IconButton
-                label={`Thông tin thư mục ${folder.name}`}
-                onPress={() => setShowInfo(true)}
-              >
-                <Info color={theme.accent} size={22} />
-              </IconButton>
-            )}
-            <IconButton
-              label="Thêm công việc vào các ngày"
-              disabled={ended || selecting || !columns.length}
-              onPress={() => setAddingDays([columns[0].index])}
-            >
-              <Plus color={theme.accent} size={24} />
-            </IconButton>
-            <IconButton label="Thao tác thư mục" onPress={() => setMenu(true)}>
-              <MoreHorizontal color={theme.text} size={24} />
-            </IconButton>
-          </View>
           <View style={screenStyles.scheduleCard}>
             <View style={screenStyles.scheduleHeading}>
               <CalendarDays color={theme.accent} size={18} />

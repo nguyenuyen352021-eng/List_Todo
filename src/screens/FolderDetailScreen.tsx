@@ -365,6 +365,62 @@ function DefaultFolderDetailScreen({
           style={screenStyles.wallpaper}
         />
       )}
+      <View
+        style={[
+          styles.content,
+          { paddingTop: 12, paddingBottom: 0 },
+          folder.isDefaultMyDay && screenStyles.wallpaperHeader,
+        ]}
+      >
+        <View style={screenStyles.navigationHeader}>
+          {!folder.isDefaultMyDay && (
+            <View style={screenStyles.navigationSide}>
+              <IconButton label="Về danh sách" onPress={onBack}>
+                <ChevronLeft size={24} color={theme.text} />
+              </IconButton>
+            </View>
+          )}
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            style={[
+              styles.title,
+              screenStyles.navigationTitle,
+              folder.isDefaultMyDay && screenStyles.myDayTitle,
+            ]}
+          >
+            {folder.name}
+          </Text>
+          <View style={screenStyles.navigationActions}>
+            {(isSystemFolder(folder) || !!folder.description?.trim()) && (
+              <IconButton
+                label={`Thông tin thư mục ${folder.name}`}
+                onPress={() => setShowInfo(true)}
+              >
+                <Info size={22} color={theme.accent} />
+              </IconButton>
+            )}
+            {folder.isDefaultMyDay && (
+              <IconButton
+                label="Thêm từ thư mục khác"
+                onPress={() => setImporting(true)}
+              >
+                <FolderPlus size={22} color={theme.accent} />
+              </IconButton>
+            )}
+            <IconButton
+              label="Thêm công việc"
+              onPress={() => setCreatingTask(true)}
+            >
+              <Plus size={24} color={theme.accent} />
+            </IconButton>
+            <IconButton label="Thao tác thư mục" onPress={() => setMenu(true)}>
+              <MoreHorizontal size={24} color={theme.muted} />
+            </IconButton>
+          </View>
+        </View>
+      </View>
       <ScrollView
         scrollEnabled={!dragging}
         keyboardDismissMode="on-drag"
@@ -376,57 +432,6 @@ function DefaultFolderDetailScreen({
             folder.isDefaultMyDay ? screenStyles.wallpaperHeader : undefined
           }
         >
-          <View style={screenStyles.navigationHeader}>
-            {!folder.isDefaultMyDay && (
-              <View style={screenStyles.navigationSide}>
-                <IconButton label="Về danh sách" onPress={onBack}>
-                  <ChevronLeft size={24} color={theme.text} />
-                </IconButton>
-              </View>
-            )}
-            <Text
-              accessibilityRole="header"
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              style={[
-                styles.title,
-                screenStyles.navigationTitle,
-                folder.isDefaultMyDay && screenStyles.myDayTitle,
-              ]}
-            >
-              {folder.name}
-            </Text>
-            <View style={screenStyles.navigationActions}>
-              {(isSystemFolder(folder) || !!folder.description?.trim()) && (
-                <IconButton
-                  label={`Thông tin thư mục ${folder.name}`}
-                  onPress={() => setShowInfo(true)}
-                >
-                  <Info size={22} color={theme.accent} />
-                </IconButton>
-              )}
-              {folder.isDefaultMyDay && (
-                <IconButton
-                  label="Thêm từ thư mục khác"
-                  onPress={() => setImporting(true)}
-                >
-                  <FolderPlus size={22} color={theme.accent} />
-                </IconButton>
-              )}
-              <IconButton
-                label="Thêm công việc"
-                onPress={() => setCreatingTask(true)}
-              >
-                <Plus size={24} color={theme.accent} />
-              </IconButton>
-              <IconButton
-                label="Thao tác thư mục"
-                onPress={() => setMenu(true)}
-              >
-                <MoreHorizontal size={24} color={theme.muted} />
-              </IconButton>
-            </View>
-          </View>
           {isPlanned && (
             <View style={{ gap: 8 }}>
               <Text style={styles.text}>Ngày thực hiện</Text>
